@@ -1,0 +1,174 @@
+/** Organisation kinds. Kind decides which modules an org can enable. */
+export const ORG_KINDS = ["company", "agency", "platform"] as const;
+export type OrgKind = (typeof ORG_KINDS)[number];
+
+/**
+ * Permission keys checked on the server. Roles grant sets of these.
+ * Adding a key is a code change reviewed with the permission matrix (plan §Multi-tenant access model).
+ */
+export const PERMISSIONS = [
+  "org.read",
+  "member.read",
+  "member.invite",
+  "audit.read",
+  // M2: workforce records
+  "employee.read",
+  "employee.write",
+  "employee.import",
+  "employee.export",
+  "structure.manage",
+  // M3: documents. Numbers and files are separate, narrower permissions (C4 data).
+  "document.read",
+  "document.write",
+  "document.number.read",
+  "document.file.read",
+  // M4: delegation (company side), clients (agency side), renewal cases
+  "delegation.manage",
+  "client.read",
+  "case.read",
+  "case.write",
+  "case.approve",
+  // M5: reports and required documents, break-glass approval (company), platform administration
+  "report.read",
+  "compliance.manage",
+  "support.approve",
+  "platform.org.verify",
+  "support.request",
+] as const;
+export type Permission = (typeof PERMISSIONS)[number];
+
+export const MEMBERSHIP_STATUSES = ["active", "invited", "suspended"] as const;
+export type MembershipStatus = (typeof MEMBERSHIP_STATUSES)[number];
+
+const EMPLOYEE_ADMIN = ["employee.read", "employee.write", "employee.import", "employee.export", "structure.manage"] as const;
+const DOCUMENT_ADMIN = ["document.read", "document.write", "document.number.read", "document.file.read"] as const;
+const CASE_FULL = ["case.read", "case.write", "case.approve"] as const;
+
+/**
+ * Built-in role keys seeded with org_id NULL; orgs may add custom roles later (narrower only).
+ * Follows the plan's MVP permission matrix. Agency roles get no employee access here: agency access to
+ * client employees goes through delegations, enforced from M4.
+ */
+export const BUILT_IN_ROLES = {
+  // Only the customer's admin can let Saqrih support in (break-glass approval).
+  company_admin: [
+    "org.read", "member.read", "member.invite", "audit.read", ...EMPLOYEE_ADMIN, ...DOCUMENT_ADMIN, "delegation.manage", ...CASE_FULL,
+    "report.read", "compliance.manage", "support.approve",
+  ],
+  hr_manager: ["org.read", "member.read", ...EMPLOYEE_ADMIN, ...DOCUMENT_ADMIN, ...CASE_FULL, "report.read", "compliance.manage"],
+  // Plan matrix: PRO officers edit employee documents and view images; finance and auditors see
+  // expiry information but never document numbers or images.
+  pro_officer: ["org.read", "member.read", "employee.read", ...DOCUMENT_ADMIN, "case.read", "case.write", "report.read"],
+  // Plan matrix: finance approves quotes; auditors read cases; all of them export reports.
+  finance: ["org.read", "employee.read", "employee.export", "document.read", "case.read", "case.approve", "report.read"],
+  auditor: ["org.read", "member.read", "audit.read", "employee.read", "employee.export", "document.read", "case.read", "report.read"],
+  // Agency roles reach client data only through an active delegation, and only within its scopes.
+  agency_owner: ["org.read", "member.read", "member.invite", "audit.read", "client.read", "case.read", "case.write"],
+  agency_officer: ["org.read", "client.read", "case.read", "case.write"],
+  // Saqrih platform staff. No customer data except through an approved, expiring, read-only break-glass grant.
+  platform_admin: ["org.read", "member.read", "member.invite", "audit.read", "platform.org.verify", "support.request"],
+  platform_support: ["org.read", "support.request"],
+} as const satisfies Record<string, readonly Permission[]>;
+
+/** Which organisation kinds each built-in role may be granted in. Invites outside this are refused. */
+export const ROLE_ORG_KINDS: Record<BuiltInRoleKey, readonly OrgKind[]> = {
+  company_admin: ["company"],
+  hr_manager: ["company"],
+  pro_officer: ["company"],
+  finance: ["company"],
+  auditor: ["company"],
+  agency_owner: ["agency"],
+  agency_officer: ["agency"],
+  platform_admin: ["platform"],
+  platform_support: ["platform"],
+};
+
+export const EMPLOYEE_STATUSES = ["active", "inactive", "left"] as const;
+export type EmployeeStatus = (typeof EMPLOYEE_STATUSES)[number];
+
+/** Fields an employee import may fill. Identity-document numbers are deliberately absent (M3, encrypted). */
+export const EMPLOYEE_IMPORT_FIELDS = [
+  "staffNo",
+  "fullName",
+  "nationality",
+  "jobTitle",
+  "branch",
+  "department",
+  "joinedOn",
+  "leftOn",
+  "status",
+  "workEmail",
+  "phone",
+] as const;
+export type EmployeeImportField = (typeof EMPLOYEE_IMPORT_FIELDS)[number];
+
+export const IMPORT_STATUSES = ["uploaded", "validated", "committed", "rolled_back"] as const;
+export type ImportStatus = (typeof IMPORT_STATUSES)[number];
+export type BuiltInRoleKey = keyof typeof BUILT_IN_ROLES;
+
+/** Delegation scopes an agency can be granted by a client company. Payroll is never a default. */
+export const DELEGATION_SCOPES = ["renewals", "employee.basic", "documents", "payroll"] as const;
+export type DelegationScope = (typeof DELEGATION_SCOPES)[number];
+
+/** Identity resolved from a verified token. The org is the workspace the user selected. */
+export interface AuthClaims {
+  userId: string;
+  orgId: string | null;
+}
+
+/** Context every tenant-scoped data call requires. Never built from a request body. */
+export interface TenantContext {
+  userId: string;
+  orgId: string;
+  permissions: ReadonlySet<Permission>;
+  requestId: string;
+}
+
+/** Members holding this permission receive document-expiry reminders for their organisation. */
+export const REMINDER_RECIPIENT_PERMISSION: Permission = "document.write";
+
+export const EXPIRY_STATUSES = ["expired", "due", "valid", "none"] as const;
+export type ExpiryStatus = (typeof EXPIRY_STATUSES)[number];
+/** A document is "due" when it expires within this many days. */
+export const DUE_WINDOW_DAYS = 30;
+
+export const ATTACHMENT_TYPES = ["application/pdf", "image/jpeg", "image/png"] as const;
+export type AttachmentType = (typeof ATTACHMENT_TYPES)[number];
+export const ATTACHMENT_MAX_BYTES = 10 * 1024 * 1024;
+
+// ---------------------------------------------------------------------------
+// M4: renewal cases
+// ---------------------------------------------------------------------------
+export const CASE_SERVICE_TYPES = [
+  "qid_renewal",
+  "passport_renewal",
+  "residence_permit_renewal",
+  "work_permit",
+  "visa",
+  "health_card_renewal",
+  "cr_renewal",
+  "trade_licence_renewal",
+  "establishment_card_renewal",
+  "other",
+] as const;
+export type CaseServiceType = (typeof CASE_SERVICE_TYPES)[number];
+
+/** Internal workflow statuses. They are never presented as a government status. */
+export const CASE_STATUSES = ["new", "awaiting_documents", "in_progress", "submitted", "completed", "cancelled"] as const;
+export type CaseStatus = (typeof CASE_STATUSES)[number];
+
+/** Allowed status transitions. completed and cancelled are terminal. */
+export const CASE_TRANSITIONS: Record<CaseStatus, readonly CaseStatus[]> = {
+  new: ["awaiting_documents", "in_progress", "cancelled"],
+  awaiting_documents: ["in_progress", "cancelled"],
+  in_progress: ["awaiting_documents", "submitted", "cancelled"],
+  submitted: ["in_progress", "completed", "cancelled"],
+  completed: [],
+  cancelled: [],
+};
+
+// ---------------------------------------------------------------------------
+// M5: break-glass support access
+// ---------------------------------------------------------------------------
+/** An approved support grant lasts this long and is read-only (plan: break-glass, 60-minute expiry). */
+export const SUPPORT_ACCESS_MINUTES = 60;

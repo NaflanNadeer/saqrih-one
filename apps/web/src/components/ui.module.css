@@ -1,0 +1,61 @@
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  background: var(--surface);
+}
+.expired { color: var(--expired); }
+.due { color: var(--due); }
+.valid { color: var(--ok); }
+.none { color: var(--sage-strong); }
+
+.flash, .error, .banner {
+  padding: var(--space) calc(var(--space) * 2);
+  border-radius: var(--radius);
+  margin-block-end: calc(var(--space) * 2);
+  border-inline-start: 4px solid;
+  background: var(--surface);
+}
+.flash { border-color: var(--ok); }
+.error { border-color: var(--expired); color: var(--expired); }
+.banner { border-color: var(--due); color: var(--due); }
+
+.empty, .denied {
+  padding: calc(var(--space) * 3);
+  background: var(--surface);
+  border: 1px dashed var(--sage);
+  border-radius: var(--radius);
+  color: var(--sage-strong);
+}
+
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: calc(var(--space) * 2); }
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: calc(var(--space) * 2);
+  display: grid;
+  gap: 4px;
+  text-decoration: none;
+}
+.cardValue { font-size: 36px; font-weight: 700; line-height: 1.1; }
+.cardLabel { color: var(--sage-strong); }
+
+.row { display: flex; flex-wrap: wrap; gap: var(--space); align-items: end; }
+.stack { display: grid; gap: calc(var(--space) * 2); }
+
+.board { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(220px, 1fr); gap: calc(var(--space) * 2); overflow-x: auto; padding-block-end: var(--space); }
+.column { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: var(--space); display: grid; align-content: start; gap: var(--space); }
+.columnHead { display: flex; justify-content: space-between; font-weight: 700; }
+.caseCard { border: 1px solid var(--border); border-radius: var(--radius); padding: var(--space); text-decoration: none; display: grid; gap: 2px; }
+.muted { color: var(--sage-strong); font-size: 14px; }
+
+.timeline { list-style: none; padding: 0; margin: 0; display: grid; gap: var(--space); }
+.timeline li { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: var(--space) calc(var(--space) * 1.5); }
+.internal { border-inline-start: 4px solid var(--due) !important; }

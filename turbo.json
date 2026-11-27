@@ -1,0 +1,42 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "tasks": {
+    "build": {
+      "dependsOn": [
+        "^build"
+      ],
+      "outputs": [
+        "dist/**",
+        ".next/**",
+        "!.next/cache/**"
+      ]
+    },
+    "typecheck": {
+      "dependsOn": [
+        "^build"
+      ]
+    },
+    "test": {
+      "dependsOn": [
+        "^build"
+      ],
+      "cache": false,
+      "passThroughEnv": [
+        "PG_BIN",
+        "CI",
+        "DATABASE_ADMIN_URL"
+      ]
+    },
+    "@saqrih/web#test": {
+      "dependsOn": [
+        "^build",
+        "build"
+      ],
+      "cache": false,
+      "passThroughEnv": [
+        "CI",
+        "DATABASE_ADMIN_URL"
+      ]
+    }
+  }
+}

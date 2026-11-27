@@ -1,0 +1,76 @@
+/* Design tokens from the Phase 0 plan (contrast measured on white): body text uses forest or the
+   darkened sage; lime is a fill on dark ground only; status always comes with an icon and a word. */
+:root {
+  --forest: #162d24;      /* 14.63:1 */
+  --lime: #c8f04a;        /* fill on forest only */
+  --sage: #718c78;        /* icons, dividers, large text */
+  --sage-strong: #4f6b57; /* secondary text, 5.88:1 */
+  --surface: #ffffff;
+  --ground: #f4f7f4;
+  --border: #dde5de;
+  --expired: #b42318;     /* 6.57:1 */
+  --due: #8a5a00;         /* 5.93:1 */
+  --ok: #1f6f43;          /* 6.15:1 */
+  --radius: 8px;
+  --space: 8px;
+  --touch: 48px;
+  font-family: Manrope, "Segoe UI", "Noto Sans", "Noto Sans Arabic", system-ui, sans-serif;
+  color: var(--forest);
+  background: var(--ground);
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; font-size: 16px; line-height: 1.5; }
+a { color: var(--forest); text-underline-offset: 3px; }
+h1 { font-size: 28px; margin: 0 0 calc(var(--space) * 2); }
+h2 { font-size: 22px; margin: calc(var(--space) * 3) 0 var(--space); }
+h3 { font-size: 17px; margin: calc(var(--space) * 2) 0 var(--space); }
+
+/* Visible focus everywhere, lime ring on forest outline. */
+:focus-visible { outline: 3px solid var(--forest); outline-offset: 2px; box-shadow: 0 0 0 6px var(--lime); }
+
+button, .button {
+  min-height: var(--touch);
+  padding: 0 calc(var(--space) * 2);
+  border-radius: var(--radius);
+  border: 1px solid var(--forest);
+  background: var(--forest);
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+button.secondary, .button.secondary { background: var(--surface); color: var(--forest); }
+button.danger { background: var(--surface); color: var(--expired); border-color: var(--expired); }
+
+input, select, textarea {
+  min-height: var(--touch);
+  padding: 0 var(--space);
+  border: 1px solid var(--sage-strong);
+  border-radius: var(--radius);
+  font: inherit;
+  background: var(--surface);
+  color: var(--forest);
+}
+textarea { padding: var(--space); min-height: 96px; width: 100%; }
+label { display: grid; gap: 4px; font-weight: 600; }
+
+table { width: 100%; border-collapse: collapse; background: var(--surface); }
+th, td { text-align: start; padding: var(--space) calc(var(--space) * 1.5); border-block-end: 1px solid var(--border); vertical-align: top; }
+th { font-size: 13px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--sage-strong); }
+
+/* Narrow screens: tables stack into cards (affordable phones). */
+@media (max-width: 640px) {
+  table, thead, tbody, tr, th, td { display: block; }
+  thead { position: absolute; inset-inline-start: -9999px; }
+  tr { border: 1px solid var(--border); border-radius: var(--radius); margin-block-end: var(--space); }
+  td { border: 0; }
+  td[data-label]::before { content: attr(data-label); display: block; font-size: 13px; color: var(--sage-strong); }
+}
+
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

@@ -1,0 +1,131 @@
+// Server-only helpers: configuration, the session cookie and the API client. Never import from a
+// client component; the bearer token must never reach browser JavaScript.
+import { readFileSync } from "node:fs";
+import { cookies } from "next/headers";
+import { notFound, redirect } from "next/navigation";
+import { cache } from "react";
+
+export const SESSION_COOKIE = "saqrih_session";
+export const LANG_COOKIE = "saqrih_lang";
+
+export const config = {
+  apiUrl: process.env.API_URL ?? "http://127.0.0.1:3000",
+  /** Development sign-in (persona picker). Refused when NODE_ENV=production. */
+  devAuth: process.env.WEB_DEV_AUTH === "true" && process.env.NODE_ENV !== "production",
+  devPersonasFile: process.env.DEV_PERSONAS_FILE ?? "",
+  secureCookies: process.env.NODE_ENV === "production" || process.env.WEB_SECURE_COOKIES === "true",
+};
+if (process.env.NODE_ENV === "production" && process.env.WEB_DEV_AUTH === "true") {
+  throw new Error("WEB_DEV_AUTH must not be enabled in production");
+}
+
+/** A failed API call. `code` is the API's stable error code, safe to show. */
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+  ) {
+    super(code);
+  }
+}
+
+export async function sessionToken(): Promise<string | undefined> {
+  return (await cookies()).get(SESSION_COOKIE)?.value;
+}
+
+/**
+ * Calls the API with the session's bearer token, server-side. 401 → sign-in page (session over).
+ * Other failures throw ApiError; pages turn 403 into a permission-denied state and 404 into not-found.
+ */
+export async function api<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
+  const token = await sessionToken();
+  if (!token) redirect("/sign-in");
+  const res = await fetch(`${config.apiUrl}${path}`, {
+    method: init.method ?? "GET",
+    headers: { Authorization: `Bearer ${token}`, ...(init.body !== undefined ? { "Content-Type": "application/json" } : {}) },
+    body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
+    cache: "no-store",
+  });
+  if (res.status === 401) redirect("/sign-in?expired=1");
+  if (!res.ok) {
+    const body = (await res.json().catch(() => ({}))) as { error?: string };
+    throw new ApiError(res.status, body.error ?? "error");
+  }
+  return (await res.json()) as T;
+}
+
+/** Fetches a raw API response (CSV downloads). Same auth rules as api(). */
+export async function apiRaw(path: string): Promise<Response> {
+  const token = await sessionToken();
+  if (!token) redirect("/sign-in");
+  const res = await fetch(`${config.apiUrl}${path}`, { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" });
+  if (res.status === 401) redirect("/sign-in?expired=1");
+  return res;
+}
+
+/** For pages: 404 → Next's not-found page; 403 → { denied: true } so the page can say so. */
+export async function load<T>(fn: () => Promise<T>): Promise<{ data: T; denied?: false } | { data?: undefined; denied: true }> {
+  try {
+    return { data: await fn() };
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 404) notFound();
+    if (e instanceof ApiError && e.status === 403) return { denied: true };
+    throw e;
+  }
+}
+
+export interface Workspace {
+  orgId: string;
+  kind: "company" | "agency" | "platform";
+  name: string;
+  role: string;
+}
+export interface Me {
+  user: { id: string; displayName: string } | null;
+  activeOrgId: string | null;
+  workspaces: Workspace[];
+}
+
+/** The signed-in user and active workspace, once per request. */
+export const getMe = cache(async (): Promise<Me & { active: Workspace | undefined }> => {
+  const me = await api<Me>("/me");
+  return { ...me, active: me.workspaces.find((w) => w.orgId === me.activeOrgId) };
+});
+
+/** The active workspace or a redirect to sign-in when there is none. */
+export async function requireWorkspace(): Promise<{ me: Me; ws: Workspace; base: string }> {
+  const me = await getMe();
+  if (!me.active) redirect("/sign-in?workspace=1");
+  return { me, ws: me.active, base: `/orgs/${me.active.orgId}` };
+}
+
+export interface Persona {
+  userId: string;
+  orgId: string;
+  orgName: string;
+  orgKind: string;
+  role: string;
+  name: string;
+}
+
+/** Development personas (synthetic seed users), read from DEV_PERSONAS_FILE. Empty unless dev auth is on. */
+export function devPersonas(): Persona[] {
+  if (!config.devAuth || !config.devPersonasFile) return [];
+  try {
+    return JSON.parse(readFileSync(config.devPersonasFile, "utf8")) as Persona[];
+  } catch {
+    return [];
+  }
+}
+
+/** Issues a development token through the API's dev endpoint (exists only when the API has dev auth on). */
+export async function devToken(userId: string, orgId: string): Promise<string> {
+  const res = await fetch(`${config.apiUrl}/dev/token`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ userId, orgId, mfa: true }),
+    cache: "no-store",
+  });
+  if (!res.ok) throw new ApiError(res.status, "sign_in_failed");
+  return ((await res.json()) as { token: string }).token;
+}

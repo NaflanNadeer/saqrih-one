@@ -1,0 +1,53 @@
+import { redirect } from "next/navigation";
+import { Card, Cards, Flash } from "@/components/ui";
+import { getT } from "@/i18n/server";
+import { ApiError, api, requireWorkspace } from "@/lib/server";
+
+type Sp = Promise<Record<string, string | undefined>>;
+interface Board { columns: { status: string; count: number }[] }
+
+/** A number for a dashboard card, or "–" when the role may not see it. */
+async function count(fn: () => Promise<number>): Promise<number | string> {
+  try {
+    return await fn();
+  } catch (e) {
+    if (e instanceof ApiError && (e.status === 403 || e.status === 404)) return "–";
+    throw e;
+  }
+}
+
+export default async function Home({ searchParams }: { searchParams: Sp }) {
+  const { ws, base } = await requireWorkspace();
+  if (ws.kind === "platform") redirect("/platform/orgs");
+  const { t } = await getT();
+  const q = await searchParams;
+  const openCases = () => api<Board>(`${base}/cases/board`).then((b) => b.columns.filter((c) => !["completed", "cancelled"].includes(c.status)).reduce((n, c) => n + c.count, 0));
+  const unread = () => api<{ unread: number }>(`${base}/notifications?unread=true&limit=1`).then((r) => r.unread);
+
+  const cards =
+    ws.kind === "agency"
+      ? await Promise.all([
+          count(() => api<{ items: { active: boolean }[] }>(`${base}/clients`).then((r) => r.items.filter((c) => c.active).length)).then((v) => ["/clients", v, t("clients")] as const),
+          count(openCases).then((v) => ["/cases", v, t("openCases")] as const),
+          count(unread).then((v) => ["/notifications", v, t("unread")] as const),
+        ])
+      : await Promise.all([
+          count(() => api<{ count: number }>(`${base}/reports/overdue`).then((r) => r.count)).then((v) => ["/reports/overdue", v, t("overdue")] as const),
+          count(() => api<{ count: number }>(`${base}/reports/expiring?withinDays=30`).then((r) => r.count)).then((v) => ["/reports/expiring", v, t("expiring")] as const),
+          count(() => api<{ count: number }>(`${base}/reports/missing`).then((r) => r.count)).then((v) => ["/reports/missing", v, t("missing")] as const),
+          count(openCases).then((v) => ["/cases", v, t("openCases")] as const),
+          count(unread).then((v) => ["/notifications", v, t("unread")] as const),
+        ]);
+
+  return (
+    <>
+      <h1>{ws.name}</h1>
+      <Flash t={t} flash={q.flash} error={q.error} />
+      <Cards>
+        {cards.map(([href, value, label]) => (
+          <Card key={href} href={href} value={value} label={label} />
+        ))}
+      </Cards>
+    </>
+  );
+}

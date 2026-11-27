@@ -1,0 +1,16 @@
+import { loadConfig } from "@saqrih/config";
+import { createApp } from "./app";
+import { createLogger } from "./logging/logger";
+
+async function main(): Promise<void> {
+  const config = loadConfig();
+  const log = createLogger(config.LOG_LEVEL);
+  const app = await createApp(config, log);
+  await app.listen(config.PORT, "127.0.0.1");
+  log.info({ port: config.PORT, devAuth: config.DEV_AUTH_ENABLED }, "saqrih api listening");
+}
+
+main().catch((err: unknown) => {
+  process.stderr.write(`fatal: ${err instanceof Error ? err.message : "unknown error"}\n`);
+  process.exit(1);
+});
