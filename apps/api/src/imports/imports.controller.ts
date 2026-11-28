@@ -57,8 +57,8 @@ interface BatchRow {
   row_count: number;
   headers: string[];
   date1904: boolean;
-  options: { columns: Columns; dateFormat: string; onExisting: string } | null;
-  summary: { total: number; create: number; update: number; skip: number; error: number; blockers: string[] } | null;
+  options: { columns: Columns; dateFormat: string; onExisting: string; dateFormatChosen?: boolean } | null;
+  summary: { total: number; create: number; update: number; skip: number; error: number; blockers: string[]; dateFormat?: { used: string; ambiguous: boolean } } | null;
   created_at: Date;
 }
 
@@ -75,6 +75,15 @@ function toBatch(b: BatchRow) {
     headers: b.headers,
     createdAt: b.created_at.toISOString(),
     summary: s ? { total: s.total, create: s.create, update: s.update, skip: s.skip, error: s.error } : null,
+    // So a client can resume the wizard at any step: the mapping it would suggest, the options of the
+    // latest preview, and why a commit is blocked (if it is).
+    suggestedColumns: suggestColumns(b.headers),
+    options: b.options
+      ? { columns: b.options.columns, dateFormat: b.options.dateFormat, onExisting: b.options.onExisting, dateFormatChosen: b.options.dateFormatChosen === true }
+      : null,
+    blockers: s?.blockers ?? [],
+    // How the latest preview read dates, so the wizard can say so (an expiry misread as MM/DD is a compliance error).
+    dateFormat: s?.dateFormat ? { used: s.dateFormat.used, ambiguous: s.dateFormat.ambiguous } : null,
   };
 }
 
@@ -319,7 +328,7 @@ export class EmployeeImportsController {
       const summary = { total: rows.length, ...counts, blockers, dateFormat: { used: dateFormat, ambiguous: detected.ambiguous } };
       await c.query(
         "update import_batch set status = 'validated', options = $3, summary = $4, validated_at = now() where org_id = $1 and id = $2",
-        [t.orgId, id, JSON.stringify({ columns, dateFormat, onExisting: input.onExisting }), JSON.stringify(summary)],
+        [t.orgId, id, JSON.stringify({ columns, dateFormat, onExisting: input.onExisting, dateFormatChosen: Boolean(input.dateFormat) }), JSON.stringify(summary)],
       );
       return { summary, issues, blockers, dateFormat: summary.dateFormat };
     });

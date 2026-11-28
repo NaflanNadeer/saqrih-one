@@ -1,5 +1,5 @@
 import { sameOrigin, seeOther, sessionCookie, str } from "@/lib/actions";
-import { type Me, api, config, devToken } from "@/lib/server";
+import { type Me, api, devSignInAllowed, devToken } from "@/lib/server";
 
 /**
  * Switches the active workspace. Only to a workspace the API lists for this user (/me). With the
@@ -12,7 +12,7 @@ export async function POST(req: Request): Promise<Response> {
   const orgId = str(form, "orgId");
   const me = await api<Me>("/me");
   if (!me.user || !me.workspaces.some((w) => w.orgId === orgId)) return seeOther("/home?error=unknown_workspace");
-  if (!config.devAuth) return seeOther("/home?error=switch_unavailable");
+  if (!devSignInAllowed(req.headers.get("host"))) return seeOther("/home?error=switch_unavailable");
   const token = await devToken(me.user.id, orgId);
   return seeOther("/home", [sessionCookie(token)]);
 }

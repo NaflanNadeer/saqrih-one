@@ -15,7 +15,7 @@ export default tseslint.config(
   {
     files: ["scripts/**/*.mjs", "apps/web/test/**/*.mjs"],
     languageOptions: {
-      globals: { process: "readonly", console: "readonly", URL: "readonly", URLSearchParams: "readonly", Buffer: "readonly", fetch: "readonly", setTimeout: "readonly" },
+      globals: { process: "readonly", console: "readonly", URL: "readonly", URLSearchParams: "readonly", Buffer: "readonly", fetch: "readonly", setTimeout: "readonly", FormData: "readonly", Blob: "readonly" },
     },
     rules: { "no-console": "off" },
   },

@@ -16,7 +16,7 @@ interface CaseItem {
 /** Kanban board: one column per internal status, with counts. Moves happen on the case page (plain forms). */
 export default async function Cases({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const { base } = await requireWorkspace();
-  const { t } = await getT();
+  const { t, label } = await getT();
   const q = await searchParams;
   const r = await load(() => api<{ columns: { status: string; count: number; items: CaseItem[] }[] }>(`${base}/cases/board`));
   return (
@@ -29,26 +29,26 @@ export default async function Cases({ searchParams }: { searchParams: Promise<Re
       {r.denied ? (
         <Denied t={t} />
       ) : (
-        <div className={ui.board} role="list">
+        <ul className={ui.board} tabIndex={0} aria-label={t("cases")}>
           {r.data.columns.map((col) => (
-            <section key={col.status} className={ui.column} role="listitem" aria-label={`${col.status} (${col.count})`}>
-              <div className={ui.columnHead}>
-                <span>{col.status.replace(/_/g, " ")}</span>
-                <span>{col.count}</span>
-              </div>
+            <li key={col.status} className={ui.column}>
+              <h2 className={ui.columnHead}>
+                <span>{label("caseStatus", col.status)}</span>
+                <span aria-label={`${col.count} cases`}>{col.count}</span>
+              </h2>
               {col.items.map((c) => (
                 <a key={c.id} className={ui.caseCard} href={`/cases/${c.id}`}>
                   <strong>{c.refNo}</strong>
                   <span>{c.title}</span>
                   <Muted>
-                    {c.serviceType.replace(/_/g, " ")}
+                    {label("serviceType", c.serviceType)}
                     {c.dueOn ? ` · ${t("dueOn")} ${c.dueOn}` : ""}
                   </Muted>
                 </a>
               ))}
-            </section>
+            </li>
           ))}
-        </div>
+        </ul>
       )}
     </>
   );

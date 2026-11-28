@@ -1,39 +1,63 @@
-import { PostForm } from "@/components/ui";
+import { headers } from "next/headers";
+import { DemoBanner, Flash, PostForm } from "@/components/ui";
 import { getT } from "@/i18n/server";
-import { config, devPersonas } from "@/lib/server";
+import { config, devPersonas, devSignInAllowed, type Persona } from "@/lib/server";
 
 export default async function SignIn({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
-  const { t } = await getT();
+  const { t, label } = await getT();
   const q = await searchParams;
-  const personas = devPersonas();
+  const allowed = devSignInAllowed((await headers()).get("host"));
+  const personas = allowed ? devPersonas() : [];
+  // Grouped by organisation, so the persona list reads like the demo tour.
+  const byOrg = new Map<string, Persona[]>();
+  for (const p of personas) byOrg.set(p.orgName, [...(byOrg.get(p.orgName) ?? []), p]);
   return (
-    <main id="main" style={{ maxWidth: 720, margin: "48px auto", padding: 24 }}>
-      <h1>{t("signIn")}</h1>
-      {q.expired ? <p role="status">{t("sessionExpired")}</p> : null}
-      {config.devAuth ? (
-        <>
-          <h2>{t("devSignInTitle")}</h2>
+    <>
+      {config.demo ? <DemoBanner t={t} /> : null}
+      <main id="main" className="narrow">
+        <h1>{t("signIn")}</h1>
+        {q.expired ? <p role="status">{t("sessionExpired")}</p> : null}
+        <Flash t={t} error={q.error} />
+        {allowed ? (
+          <>
+            <h2>{config.demo ? t("demoTourTitle") : t("devSignInTitle")}</h2>
+            {config.demo ? (
+              <ol className="spaced">
+                <li>{t("demoTour1")}</li>
+                <li>{t("demoTour2")}</li>
+                <li>{t("demoTour3")}</li>
+                <li>{t("demoTour4")}</li>
+              </ol>
+            ) : null}
+            <p className="help">{t("devSignInHelp")}</p>
+            <PostForm action="/auth/sign-in" back="/home">
+              <label>
+                {t("persona")}
+                <select name="persona" required>
+                  {[...byOrg].map(([org, list]) => (
+                    <optgroup key={org} label={org}>
+                      {list.map((p) => (
+                        <option key={`${p.userId}:${p.orgId}`} value={`${p.userId}:${p.orgId}`}>
+                          {label("role", p.role)} · {p.name}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))}
+                </select>
+              </label>
+              <p>
+                <button>{t("signIn")}</button>
+              </p>
+            </PostForm>
+          </>
+        ) : (
+          // Real sign-in (OIDC) arrives with the identity provider decision, ADR-004.
           <p>{t("devSignInHelp")}</p>
-          <PostForm action="/auth/sign-in" back="/home">
-            <label>
-              {t("employee")}
-              <select name="persona" required>
-                {personas.map((p) => (
-                  <option key={`${p.userId}:${p.orgId}`} value={`${p.userId}:${p.orgId}`}>
-                    {p.orgName} · {p.role} · {p.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <p>
-              <button>{t("signIn")}</button>
-            </p>
-          </PostForm>
-        </>
-      ) : (
-        // Real sign-in (OIDC) arrives with the identity provider decision, ADR-004.
-        <p>{t("devSignInHelp")}</p>
-      )}
-    </main>
+        )}
+        <p>
+          <a href="/tools">{t("freeTools")}</a>
+        </p>
+      </main>
+    </>
   );
 }

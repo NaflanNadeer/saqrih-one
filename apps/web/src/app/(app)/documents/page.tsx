@@ -25,7 +25,7 @@ export default async function Documents({ searchParams }: { searchParams: Promis
         ))}
       </Row>
       <p />
-      {r.denied ? <Denied t={t} /> : r.data.items.length === 0 ? <Empty t={t} /> : <DocumentTable items={r.data.items} t={t} lang={lang} />}
+      {r.denied ? <Denied t={t} /> : r.data.items.length === 0 ? <Empty t={t} /> : <DocumentTable items={r.data.items} t={t} lang={lang} linkBase="/documents" />}
     </>
   );
 }

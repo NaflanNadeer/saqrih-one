@@ -6,7 +6,7 @@ interface Grant { id: string; targetOrgId: string; ticketRef: string; status: st
 
 export default async function PlatformSupport({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const { base } = await requireWorkspace();
-  const { t } = await getT();
+  const { t, label } = await getT();
   const q = await searchParams;
   const r = await load(() => api<{ items: Grant[] }>(`${base}/support-access`));
   if (r.denied) return <Denied t={t} />;
@@ -40,7 +40,7 @@ export default async function PlatformSupport({ searchParams }: { searchParams: 
         <ul>
           {r.data.items.map((g) => (
             <li key={g.id}>
-              {g.ticketRef} · {g.status} · <code>{g.targetOrgId}</code>{" "}
+              {g.ticketRef} · {label("grantStatus", g.status)} · <code>{g.targetOrgId}</code>{" "}
               {g.active ? (
                 <>
                   <a href={`/platform/support/${g.id}`}>{t("open")}</a>

@@ -1,26 +1,40 @@
 /**
- * Qatar end-of-service gratuity — DRAFT rule v0.
+ * Qatar end-of-service gratuity (Labour Law No. 14 of 2004, Art. 54).
  *
- * STATUS: draft, pending Qatar counsel review. Not exposed by any endpoint or UI in M1.
- * Source summaries (secondary, not the official Arabic text):
- *  - Labour Law No. 14 of 2004, Art. 54: at least three weeks' basic wage per year of service,
- *    payable after one year or more; last basic wage is the base; employer may deduct sums owed.
- *  - Art. 61: dismissal for gross misconduct without gratuity.
- * Open questions for counsel (see plan, Qatar regulatory dependencies):
- *  - daily wage basis (÷30 vs ×12÷365), pro-rating of part years, unpaid leave, resignation treatment,
- *    domestic workers (Law 15/2017) and Qatari nationals under the pension scheme (excluded here).
+ * STATUS: owner-approved (M7.2). Checked on 2026-11-29 against the English translation of the law in
+ * docs/sources (Arts. 1, 3, 8, 54, 56, 61, 72); the owner waived counsel review (ADR-017). Under Art. 9
+ * the Arabic text prevails. The calculation is unchanged since M1; the M7.2 check confirmed its basis:
+ * a month is 30 days and a year 365 days (Art. 8), the last basic wage is the base (Arts. 54, 72), part
+ * years are pro rata, only Art. 61 dismissal removes the gratuity.
  */
+import { type RuleMeta, roundQar } from "./rules";
+import { lawEn, ownerApproved } from "./sources";
 
-export const GRATUITY_RULE = {
+export const GRATUITY_RULE: RuleMeta = {
   code: "QA.LABOUR.GRATUITY",
-  version: "0.1.0-draft",
-  status: "draft-pending-counsel" as const,
-  framework: "Labour Law No. 14 of 2004" as const,
-  sources: [
-    "https://www.gulf-times.com/story/359983/calculation-of-gratuity/amp",
-    "https://www.clydeco.com/en/insights/2016/02/termination-of-employment-and-end-of-service-benef",
+  version: "1.0.0",
+  ...ownerApproved,
+  title: "End-of-service gratuity",
+  framework: "Labour Law No. 14 of 2004 (private sector), as amended",
+  effectiveFrom: null,
+  effectiveTo: null,
+  sources: [lawEn("Arts. 1, 3, 8, 54, 56, 61, 72")],
+  assumptions: [
+    "Art. 54: payable to a worker who has completed one year of employment or more, at no less than three weeks (21 days) of wage for every year, and for part of a year in proportion.",
+    "Arts. 54 and 72: the last basic wage is the base; allowances are not included.",
+    "Art. 8: a month is 30 days and a year 365 days, so the daily basic wage is the monthly basic wage ÷ 30, and years of service are days ÷ 365.",
+    "Art. 54 does not depend on who ends the contract: resignation keeps the gratuity. Only dismissal under Art. 61 removes it.",
+    "Art. 54: the employer may deduct from the gratuity what the worker owes; here up to the gratuity.",
+    "A contract that gives more than 21 days a year is honoured; less is raised to 21.",
+    "Leave and permitted absence do not interrupt continuous service (Art. 1). The law does not say unpaid leave reduces service; enter excluded days only if your contract or a ruling excludes them.",
   ],
-} as const;
+  limitations: [
+    "Not for categories the Labour Law excludes (Art. 3), such as government employees and domestic workers (Law No. 15 of 2017).",
+    "Art. 56: where the employer has a retirement scheme that gives more, the scheme replaces the gratuity; the worker may choose. Not calculated.",
+    "Art. 54: service stays continuous if the worker returns within two months (except after Art. 61 dismissal); enter the original start date in that case.",
+    "An estimate of the gratuity alone; the final settlement calculator adds leave and notice pay.",
+  ],
+};
 
 export type DailyBasis = "month30" | "year365";
 export type EndReason = "contract_end_or_termination" | "resignation" | "article61_dismissal";
@@ -70,10 +84,6 @@ function parseIsoDate(value: string, field: string): number {
   return t;
 }
 
-/** Round half away from zero to 2 decimals using integer cents. */
-export function roundQar(value: number): number {
-  return Math.sign(value) * Math.round(Math.abs(value) * 100 + Number.EPSILON) / 100;
-}
 
 export function calculateGratuity(input: GratuityInput): GratuityResult {
   const start = parseIsoDate(input.startDate, "startDate");

@@ -4,6 +4,7 @@
 //
 //   node scripts/migrate.mjs                 apply pending migrations
 //   node scripts/migrate.mjs --reset --seed  drop + recreate DB and roles (needs DATABASE_ADMIN_URL), then seed
+//   ... --seed --demo                        also add the empty "new signup" company used by the local demo
 import { readFileSync, readdirSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -129,7 +130,7 @@ async function syncBuiltInRoles() {
 }
 
 async function seed() {
-  const s = buildSeed();
+  const s = buildSeed({ demo: args.has("--demo") });
   await withClient(ownerUrl, async (c) => {
     await c.query("begin");
     for (const o of s.orgs)

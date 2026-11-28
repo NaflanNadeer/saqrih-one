@@ -1,9 +1,12 @@
 import { sameOrigin, seeOther, sessionCookie, str } from "@/lib/actions";
-import { config, devPersonas, devToken } from "@/lib/server";
+import { devPersonas, devSignInAllowed, devToken } from "@/lib/server";
 
-/** DEVELOPMENT ONLY: sign in as one of the synthetic seed personas. 404 unless dev auth is on. */
+/**
+ * DEVELOPMENT AND LOCAL DEMO ONLY: sign in as one of the synthetic seed personas. 404 unless dev auth
+ * is on and the request is addressed to this machine by a loopback name (see devSignInAllowed).
+ */
 export async function POST(req: Request): Promise<Response> {
-  if (!config.devAuth) return new Response("Not found", { status: 404 });
+  if (!devSignInAllowed(req.headers.get("host"))) return new Response("Not found", { status: 404 });
   if (!sameOrigin(req)) return new Response("Forbidden", { status: 403 });
   const form = await req.formData();
   const [userId, orgId] = str(form, "persona").split(":");

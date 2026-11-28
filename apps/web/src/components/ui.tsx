@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { MessageKey } from "@/i18n/messages";
+import { type MessageKey, isMessageKey } from "@/i18n/messages";
 import s from "./ui.module.css";
 
 type T = (key: MessageKey, vars?: Record<string, string | number>) => string;
@@ -25,12 +25,29 @@ export function ExpiryChip({ t, status, daysLeft }: { t: T; status: "expired" | 
 
 /** ?flash= / ?error= after a form post. Error codes are the API's stable codes, never raw messages. */
 export function Flash({ t, flash, error }: { t: T; flash?: string; error?: string }) {
-  if (error) return <p role="alert" className={s.error}>{t("errorPrefix")} {error.replace(/[^a-z_]/g, "")}</p>;
+  if (error) {
+    // A known API error code gets a sentence; anything else shows the stable code, so support can find it.
+    const code = error.replace(/[^a-z_]/g, "");
+    const key = `e_${code}`;
+    return (
+      <p role="alert" className={s.error}>
+        {t("errorPrefix")} {isMessageKey(key) ? t(key) : code}
+      </p>
+    );
+  }
   if (flash) return <p role="status" className={s.flash}>{t("saved")}</p>;
   return null;
 }
 
-export const Denied = ({ t }: { t: T }) => <p className={s.denied}>{t("denied")}</p>;
+/** Shown on every page of the local demo (ADR-016), so nobody mistakes it for a live service. */
+export const DemoBanner = ({ t }: { t: T }) => (
+  // A top-level landmark of its own, so it is not "content outside landmarks" for screen readers.
+  <aside className="demo-banner">
+    <p className="demo-banner-text">{t("demoBanner")}</p>
+  </aside>
+);
+
+export const Denied =({ t }: { t: T }) => <p className={s.denied}>{t("denied")}</p>;
 export const Empty = ({ t }: { t: T }) => <p className={s.empty}>{t("noItems")}</p>;
 
 export function Card({ href, value, label }: { href: string; value: number | string; label: string }) {

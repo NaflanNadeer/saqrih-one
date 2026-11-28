@@ -1,31 +1,15 @@
 import { resolve } from "node:path";
 import type { NextConfig } from "next";
 
-const dev = process.env.NODE_ENV !== "production";
-
-// Strict headers on every response. The app renders on the server and uses plain HTML forms, so the
-// only scripts are Next's own; 'unsafe-inline' is needed for its inline bootstrap until nonces are
-// wired (tracked in the M6 report). 'unsafe-eval' is allowed only by the dev server.
-const csp = [
-  "default-src 'self'",
-  `script-src 'self' 'unsafe-inline'${dev ? " 'unsafe-eval'" : ""}`,
-  "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data:",
-  "font-src 'self'",
-  "connect-src 'self'",
-  "object-src 'none'",
-  "base-uri 'self'",
-  "form-action 'self'",
-  "frame-ancestors 'none'",
-].join("; ");
-
+// Security headers on every response. The Content-Security-Policy (with a per-request script nonce)
+// is set by src/proxy.ts, because the nonce must differ on every request.
 const securityHeaders = [
-  { key: "Content-Security-Policy", value: csp },
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "X-Frame-Options", value: "DENY" },
-  { key: "Referrer-Policy", value: "no-referrer" },
+  // same-origin, not no-referrer: with no-referrer, browsers send `Origin: null` on form POSTs, which the
+  // CSRF Origin check (lib/actions.ts) must refuse, so every form would fail. Other sites still get no referrer.
+  { key: "Referrer-Policy", value: "same-origin" },
   { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=()" },
-  { key: "Cache-Control", value: "no-store" },
 ];
 
 const monorepoRoot = resolve(process.cwd(), "..", "..");
@@ -36,7 +20,12 @@ const config: NextConfig = {
   outputFileTracingRoot: monorepoRoot,
   turbopack: { root: monorepoRoot },
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }];
+    return [
+      { source: "/:path*", headers: securityHeaders },
+      // Pages carry personal data: never cached. Next's hashed /_next/static files keep their own
+      // immutable caching, which matters on slow connections (master prompt §51).
+      { source: "/((?!_next/static|_next/image|favicon.ico).*)", headers: [{ key: "Cache-Control", value: "no-store" }] },
+    ];
   },
 };
 

@@ -5,7 +5,9 @@ import {
   Controller,
   ForbiddenException,
   Get,
+  Headers,
   HttpCode,
+  NotFoundException,
   Post,
   Req,
   ServiceUnavailableException,
@@ -216,6 +218,8 @@ export class OrgsController {
   }
 }
 
+const LOOPBACK_HOST = /^(localhost|127\.0\.0\.1|\[::1\])(:\d{1,5})?$/;
+
 /** DEVELOPMENT ONLY. Mounted only when DEV_AUTH_ENABLED=true and NODE_ENV is not production. */
 @Controller("dev")
 export class DevAuthController {
@@ -229,9 +233,12 @@ export class DevAuthController {
     summary: "Issue a local development token",
     developmentOnly: true,
     body: devTokenRequestSchema,
-    responses: { 200: { description: "Token", schema: z.object({ token: z.string() }) }, 400: err("Invalid body") },
+    responses: { 200: { description: "Token", schema: z.object({ token: z.string() }) }, 400: err("Invalid body"), 404: err("Not addressed to this machine") },
   })
-  async token(@Body() body: unknown) {
+  async token(@Body() body: unknown, @Headers("host") host?: string) {
+    // Loopback names only. The API binds to 127.0.0.1; checking Host as well stops DNS rebinding, where
+    // another site re-points its own name at 127.0.0.1 and would otherwise reach this endpoint.
+    if (!host || !LOOPBACK_HOST.test(host)) throw new NotFoundException({ error: "not_found" });
     const parsed = devTokenRequestSchema.safeParse(body);
     if (!parsed.success) throw new BadRequestException({ error: "invalid_body" });
     return { token: await this.issuer.issue(parsed.data) };

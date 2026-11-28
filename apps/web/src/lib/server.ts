@@ -8,15 +8,44 @@ import { cache } from "react";
 export const SESSION_COOKIE = "saqrih_session";
 export const LANG_COOKIE = "saqrih_lang";
 
+const production = process.env.NODE_ENV === "production";
+/**
+ * Local demo (ADR-016): the production build on this machine with synthetic data and the persona
+ * sign-in. Only the exact value "local" turns it on; it changes nothing else about the build.
+ */
+const demo = process.env.WEB_DEMO === "local";
+
 export const config = {
   apiUrl: process.env.API_URL ?? "http://127.0.0.1:3000",
-  /** Development sign-in (persona picker). Refused when NODE_ENV=production. */
-  devAuth: process.env.WEB_DEV_AUTH === "true" && process.env.NODE_ENV !== "production",
+  demo,
+  /** Development sign-in (persona picker). Refused in a production build unless this is the local demo. */
+  devAuth: process.env.WEB_DEV_AUTH === "true" && (!production || demo),
   devPersonasFile: process.env.DEV_PERSONAS_FILE ?? "",
-  secureCookies: process.env.NODE_ENV === "production" || process.env.WEB_SECURE_COOKIES === "true",
+  /**
+   * Free tools whose rules are drafts not yet checked against the official text (M7, M7.1) are OFF unless this is exactly
+   * "preview", and even then every result carries a "draft, not legal advice" notice. Released rules
+   * (general, or counsel-approved) need no flag.
+   */
+  draftToolsPreview: process.env.FREE_TOOLS_DRAFTS === "preview",
+  // The demo is served over plain http on loopback, where a Secure cookie would not be kept by every browser.
+  secureCookies: (production && !demo) || process.env.WEB_SECURE_COOKIES === "true",
 };
-if (process.env.NODE_ENV === "production" && process.env.WEB_DEV_AUTH === "true") {
-  throw new Error("WEB_DEV_AUTH must not be enabled in production");
+if (production && process.env.WEB_DEV_AUTH === "true" && !demo) {
+  throw new Error("WEB_DEV_AUTH must not be enabled in production (only in the local demo, WEB_DEMO=local)");
+}
+if (demo && !/^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?\/?$/.test(process.env.API_URL ?? "http://127.0.0.1:3000")) {
+  throw new Error("WEB_DEMO=local needs an API on this machine (API_URL on 127.0.0.1 or localhost)");
+}
+
+const LOOPBACK_HOST = /^(localhost|127\.0\.0\.1|\[::1\])(:\d{1,5})?$/;
+
+/**
+ * Persona sign-in is offered only to a request addressed to this machine by a loopback name. The
+ * servers bind to 127.0.0.1, and checking Host as well defeats DNS rebinding: a page on another site
+ * that re-points its own name at 127.0.0.1 still sends its own name as Host.
+ */
+export function devSignInAllowed(host: string | null): boolean {
+  return config.devAuth && host !== null && LOOPBACK_HOST.test(host);
 }
 
 /** A failed API call. `code` is the API's stable error code, safe to show. */
@@ -61,6 +90,24 @@ export async function apiRaw(path: string): Promise<Response> {
   const res = await fetch(`${config.apiUrl}${path}`, { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" });
   if (res.status === 401) redirect("/sign-in?expired=1");
   return res;
+}
+
+/** Sends a file's bytes to the API as a raw body (uploads). The file never passes through browser JavaScript. */
+export async function apiUpload<T>(path: string, file: File, contentType: string): Promise<T> {
+  const token = await sessionToken();
+  if (!token) redirect("/sign-in");
+  const res = await fetch(`${config.apiUrl}${path}`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": contentType, "X-File-Name": encodeURIComponent(file.name).slice(0, 600) },
+    body: Buffer.from(await file.arrayBuffer()),
+    cache: "no-store",
+  });
+  if (res.status === 401) redirect("/sign-in?expired=1");
+  if (!res.ok) {
+    const body = (await res.json().catch(() => ({}))) as { error?: string; code?: string };
+    throw new ApiError(res.status, body.code ?? body.error ?? "error");
+  }
+  return (await res.json()) as T;
 }
 
 /** For pages: 404 → Next's not-found page; 403 → { denied: true } so the page can say so. */
@@ -112,7 +159,9 @@ export interface Persona {
 export function devPersonas(): Persona[] {
   if (!config.devAuth || !config.devPersonasFile) return [];
   try {
-    return JSON.parse(readFileSync(config.devPersonasFile, "utf8")) as Persona[];
+    // The personas file is an operator-chosen path read at runtime (dev and local demo only); it must not
+    // make the bundler trace the whole project into the server output.
+    return JSON.parse(readFileSync(/*turbopackIgnore: true*/ config.devPersonasFile, "utf8")) as Persona[];
   } catch {
     return [];
   }

@@ -6,8 +6,8 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { buildSeed } from "./seed-data.mjs";
 
-const out = process.argv[2] ?? ".data/dev-personas.json";
-const s = buildSeed();
+const out = process.argv.slice(2).find((a) => !a.startsWith("--")) ?? ".data/dev-personas.json";
+const s = buildSeed({ demo: process.argv.includes("--demo") });
 const personas = s.memberships
   .filter((m) => m.status === "active")
   .map((m) => {

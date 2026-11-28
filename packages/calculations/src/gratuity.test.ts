@@ -76,5 +76,5 @@ test("invalid inputs are rejected", () => {
 test("result carries the draft rule version", () => {
   const r = calculateGratuity({ startDate: "2025-01-01", endDate: "2025-12-31", lastBasicMonthly: 3000 });
   assert.equal(r.ruleVersion, GRATUITY_RULE.version);
-  assert.equal(GRATUITY_RULE.status, "draft-pending-counsel");
+  assert.equal(GRATUITY_RULE.status, "owner-approved");
 });

@@ -7,7 +7,7 @@ interface Grant { id: string; ticketRef: string; reason: string; status: string;
 /** The customer decides on Saqrih support's break-glass requests (read-only, 60 minutes, audited here). */
 export default async function SupportRequests({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const { base } = await requireWorkspace();
-  const { t } = await getT();
+  const { t, label } = await getT();
   const q = await searchParams;
   const r = await load(() => api<{ items: Grant[] }>(`${base}/support-requests`));
   if (r.denied) return <Denied t={t} />;
@@ -36,7 +36,7 @@ export default async function SupportRequests({ searchParams }: { searchParams: 
                 <td>{g.ticketRef}</td>
                 <td>{g.reason}</td>
                 <td>
-                  {g.status}
+                  {label("grantStatus", g.status)}
                   {g.active && g.expiresAt ? <Muted> · until {g.expiresAt.slice(11, 16)} UTC</Muted> : null}
                 </td>
                 <td>

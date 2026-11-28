@@ -1,7 +1,9 @@
 import { CASE_TRANSITIONS, type CaseStatus } from "@saqrih/types";
 import { notFound } from "next/navigation";
 import { Flash, Muted, PostForm, Row, Stack, ui } from "@/components/ui";
+import type { Labeller } from "@/i18n/labels";
 import { getT } from "@/i18n/server";
+import { can } from "@/lib/permissions";
 import { api, load, requireWorkspace } from "@/lib/server";
 
 interface CaseDetail {
@@ -22,10 +24,10 @@ interface CaseDetail {
   quotes: { id: string; agencyFee: number; governmentFee: number; total: number; status: string; note: string | null }[];
 }
 
-function describe(e: CaseDetail["events"][number]): string {
+function describe(e: CaseDetail["events"][number], label: Labeller): string {
   const p = e.payload;
   if (e.kind === "comment") return String(p.body ?? "");
-  if (e.kind === "status") return `${String(p.from).replace(/_/g, " ")} → ${String(p.to).replace(/_/g, " ")}${p.note ? `: ${p.note}` : ""}${p.reason ? ` (${String(p.reason).replace(/_/g, " ")})` : ""}`;
+  if (e.kind === "status") return `${label("caseStatus", String(p.from))} → ${label("caseStatus", String(p.to))}${p.note ? `: ${p.note}` : ""}${p.reason ? ` (${String(p.reason).replace(/_/g, " ")})` : ""}`;
   if (e.kind === "quote_sent") return `QAR ${p.agencyFee} + ${p.governmentFee}`;
   if (e.kind === "checklist") return `${p.label}: ${p.done ? "✓" : "○"}`;
   if (e.kind === "document_renewed") return `→ ${p.newExpiresOn}`;
@@ -36,17 +38,19 @@ export default async function CasePage({ params, searchParams }: { params: Promi
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
   const { ws, base } = await requireWorkspace();
-  const { t } = await getT();
+  const { t, label } = await getT();
   const q = await searchParams;
   const r = await load(() => api<CaseDetail>(`${base}/cases/${id}`));
   if (r.denied) return <p>{t("denied")}</p>;
   const c = r.data;
   const back = `/cases/${c.id}`;
-  const isHandler = (c.agencyOrgId ?? c.clientOrgId) === ws.orgId;
+  // Forms are offered only when the role can use them; the API enforces this regardless.
+  const write = can(ws.role, "case.write");
+  const isHandler = (c.agencyOrgId ?? c.clientOrgId) === ws.orgId && write;
   const isClient = c.clientOrgId === ws.orgId && c.agencyOrgId !== null;
   const openQuote = c.quotes.find((x) => x.status === "sent");
   // The client may only cancel an agency case once that agency's access has ended (API rule).
-  const moves = isHandler ? CASE_TRANSITIONS[c.status] : isClient && !c.closedAt && c.agencyAccessActive === false ? (["cancelled"] as const) : [];
+  const moves = isHandler ? CASE_TRANSITIONS[c.status] : isClient && write && !c.closedAt && c.agencyAccessActive === false ? (["cancelled"] as const) : [];
 
   return (
     <Stack>
@@ -58,7 +62,7 @@ export default async function CasePage({ params, searchParams }: { params: Promi
       </h1>
       <Flash t={t} flash={q.flash} error={q.error} />
       <p>
-        <strong>{c.status.replace(/_/g, " ")}</strong> · {c.serviceType.replace(/_/g, " ")}
+        <strong>{label("caseStatus", c.status)}</strong> · {label("serviceType", c.serviceType)}
         {c.dueOn ? ` · ${t("dueOn")} ${c.dueOn}` : ""}
         <br />
         <Muted>{t("internalStatusNote")}</Muted>
@@ -74,7 +78,7 @@ export default async function CasePage({ params, searchParams }: { params: Promi
               <select name="status">
                 {moves.map((m) => (
                   <option key={m} value={m}>
-                    {m.replace(/_/g, " ")}
+                    {label("caseStatus", m)}
                   </option>
                 ))}
               </select>
@@ -120,11 +124,11 @@ export default async function CasePage({ params, searchParams }: { params: Promi
           <ul>
             {c.quotes.map((x) => (
               <li key={x.id}>
-                QAR {x.agencyFee.toFixed(2)} ({t("agencyFee")}) + {x.governmentFee.toFixed(2)} ({t("governmentFee")}) = <strong>{x.total.toFixed(2)}</strong> · {x.status}
+                QAR {x.agencyFee.toFixed(2)} ({t("agencyFee")}) + {x.governmentFee.toFixed(2)} ({t("governmentFee")}) = <strong>{x.total.toFixed(2)}</strong> · {label("quoteStatus", x.status)}
               </li>
             ))}
           </ul>
-          {isClient && openQuote && !c.closedAt ? (
+          {isClient && can(ws.role, "case.approve") && openQuote && !c.closedAt ? (
             <PostForm action="/actions/cases/decision" back={back}>
               <input type="hidden" name="caseId" value={c.id} />
               <input type="hidden" name="quoteId" value={openQuote.id} />
@@ -159,13 +163,14 @@ export default async function CasePage({ params, searchParams }: { params: Promi
           {c.events.map((e) => (
             <li key={e.id} className={e.visibility === "internal" ? ui.internal : undefined}>
               <Muted>
-                {new Date(e.createdAt).toISOString().replace("T", " ").slice(0, 16)} · {e.kind.replace(/_/g, " ")}
+                {new Date(e.createdAt).toISOString().replace("T", " ").slice(0, 16)} · {label("caseEvent", e.kind)}
                 {e.visibility === "internal" ? ` · ${t("internalNote")}` : ""}
               </Muted>
-              <div>{describe(e)}</div>
+              <div>{describe(e, label)}</div>
             </li>
           ))}
         </ol>
+        {write ? (
         <PostForm action="/actions/cases/comment" back={back}>
           <input type="hidden" name="caseId" value={c.id} />
           <label>
@@ -173,14 +178,15 @@ export default async function CasePage({ params, searchParams }: { params: Promi
             <textarea name="body" required maxLength={4000} />
           </label>
           {isHandler ? (
-            <label style={{ display: "flex", alignItems: "center", gap: 8, fontWeight: 400 }}>
-              <input type="checkbox" name="internal" value="true" style={{ minHeight: 24 }} /> {t("internalNote")}
+            <label className="check">
+              <input type="checkbox" name="internal" value="true" /> {t("internalNote")}
             </label>
           ) : null}
           <p>
             <button>{t("addComment")}</button>
           </p>
         </PostForm>
+        ) : null}
       </section>
     </Stack>
   );

@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { Card, Cards, Flash } from "@/components/ui";
+import { GettingStarted } from "@/components/onboarding";
 import { getT } from "@/i18n/server";
 import { ApiError, api, requireWorkspace } from "@/lib/server";
 
@@ -43,6 +44,7 @@ export default async function Home({ searchParams }: { searchParams: Sp }) {
     <>
       <h1>{ws.name}</h1>
       <Flash t={t} flash={q.flash} error={q.error} />
+      {ws.kind === "company" ? <GettingStarted t={t} role={ws.role} base={base} /> : null}
       <Cards>
         {cards.map(([href, value, label]) => (
           <Card key={href} href={href} value={value} label={label} />

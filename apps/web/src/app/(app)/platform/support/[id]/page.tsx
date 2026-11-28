@@ -10,7 +10,7 @@ export default async function SupportView({ params }: { params: Promise<{ id: st
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
   const { base } = await requireWorkspace();
-  const { t } = await getT();
+  const { t, label } = await getT();
   const r = await load(() => api<{ items: Employee[] }>(`${base}/support-access/${id}/employees`));
   if (r.denied) return <p>{t("denied")}</p>;
   return (
@@ -37,7 +37,7 @@ export default async function SupportView({ params }: { params: Promise<{ id: st
               <td>{e.staffNo}</td>
               <td>{e.fullName}</td>
               <td>{e.jobTitle ?? "–"}</td>
-              <td>{e.status}</td>
+              <td>{label("employeeStatus", e.status)}</td>
             </tr>
           ))}
         </tbody>

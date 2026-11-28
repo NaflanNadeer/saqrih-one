@@ -1,12 +1,13 @@
 import { Denied, Empty, Row } from "@/components/ui";
 import { getT } from "@/i18n/server";
+import { can } from "@/lib/permissions";
 import { api, load, requireWorkspace } from "@/lib/server";
 
 interface Employee { id: string; staffNo: string; fullName: string; jobTitle: string | null; status: string }
 
 export default async function Employees({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
-  const { base } = await requireWorkspace();
-  const { t } = await getT();
+  const { base, ws } = await requireWorkspace();
+  const { t, label } = await getT();
   const q = await searchParams;
   const params = new URLSearchParams({ limit: "50" });
   if (q.q) params.set("q", q.q.slice(0, 100));
@@ -15,6 +16,12 @@ export default async function Employees({ searchParams }: { searchParams: Promis
   return (
     <>
       <h1>{t("employees")}</h1>
+      {can(ws.role, "employee.write") ? (
+        <p>
+          <a className="button" href="/employees/new">{t("newEmployee")}</a>{" "}
+          {can(ws.role, "employee.import") ? <a className="button secondary" href="/imports">{t("imports")}</a> : null}
+        </p>
+      ) : null}
       <form method="get" action="/employees">
         <Row>
           <label>
@@ -43,10 +50,10 @@ export default async function Employees({ searchParams }: { searchParams: Promis
               <tr key={e.id}>
                 <td data-label={t("staffNo")}>{e.staffNo}</td>
                 <td data-label={t("name")}>
-                  <a href={`/documents?employeeId=${e.id}`}>{e.fullName}</a>
+                  <a href={`/employees/${e.id}`}>{e.fullName}</a>
                 </td>
                 <td data-label={t("jobTitle")}>{e.jobTitle ?? "–"}</td>
-                <td data-label={t("status")}>{e.status}</td>
+                <td data-label={t("status")}>{label("employeeStatus", e.status)}</td>
               </tr>
             ))}
           </tbody>

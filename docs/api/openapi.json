@@ -64,6 +64,29 @@
                 }
               }
             }
+          },
+          "404": {
+            "description": "Not addressed to this machine",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "requestId"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
           }
         },
         "security": [],
@@ -6966,6 +6989,97 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "suggestedColumns": {
+                            "type": "object",
+                            "propertyNames": {
+                              "type": "string"
+                            },
+                            "additionalProperties": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "options": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "columns": {
+                                    "type": "object",
+                                    "propertyNames": {
+                                      "type": "string"
+                                    },
+                                    "additionalProperties": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "dateFormat": {
+                                    "type": "string"
+                                  },
+                                  "onExisting": {
+                                    "type": "string"
+                                  },
+                                  "dateFormatChosen": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "columns",
+                                  "dateFormat",
+                                  "onExisting",
+                                  "dateFormatChosen"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "blockers": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "dateFormat": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "used": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "YMD",
+                                          "DMY",
+                                          "MDY"
+                                        ]
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "ambiguous": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "used",
+                                  "ambiguous"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
                           }
                         },
                         "required": [
@@ -6976,7 +7090,11 @@
                           "rowCount",
                           "headers",
                           "createdAt",
-                          "summary"
+                          "summary",
+                          "suggestedColumns",
+                          "options",
+                          "blockers",
+                          "dateFormat"
                         ],
                         "additionalProperties": false
                       }
@@ -7130,6 +7248,86 @@
                         "maximum": 9007199254740991
                       }
                     },
+                    "options": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "columns": {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string"
+                              },
+                              "additionalProperties": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              }
+                            },
+                            "dateFormat": {
+                              "type": "string"
+                            },
+                            "onExisting": {
+                              "type": "string"
+                            },
+                            "dateFormatChosen": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "columns",
+                            "dateFormat",
+                            "onExisting",
+                            "dateFormatChosen"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "blockers": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "dateFormat": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "used": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "YMD",
+                                    "DMY",
+                                    "MDY"
+                                  ]
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "ambiguous": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "used",
+                            "ambiguous"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "sample": {
                       "type": "array",
                       "items": {
@@ -7150,6 +7348,9 @@
                     "createdAt",
                     "summary",
                     "suggestedColumns",
+                    "options",
+                    "blockers",
+                    "dateFormat",
                     "sample"
                   ],
                   "additionalProperties": false
@@ -7388,6 +7589,97 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "suggestedColumns": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string"
+                      },
+                      "additionalProperties": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "options": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "columns": {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string"
+                              },
+                              "additionalProperties": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              }
+                            },
+                            "dateFormat": {
+                              "type": "string"
+                            },
+                            "onExisting": {
+                              "type": "string"
+                            },
+                            "dateFormatChosen": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "columns",
+                            "dateFormat",
+                            "onExisting",
+                            "dateFormatChosen"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "blockers": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "dateFormat": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "used": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "YMD",
+                                    "DMY",
+                                    "MDY"
+                                  ]
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "ambiguous": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "used",
+                            "ambiguous"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
@@ -7398,7 +7690,11 @@
                     "rowCount",
                     "headers",
                     "createdAt",
-                    "summary"
+                    "summary",
+                    "suggestedColumns",
+                    "options",
+                    "blockers",
+                    "dateFormat"
                   ],
                   "additionalProperties": false
                 }

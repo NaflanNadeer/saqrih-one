@@ -117,9 +117,20 @@ test("security headers on every response; no framework banner", async () => {
   const csp = r.headers.get("content-security-policy") ?? "";
   for (const d of ["default-src 'self'", "frame-ancestors 'none'", "form-action 'self'", "object-src 'none'", "base-uri 'self'"]) assert.ok(csp.includes(d), d);
   assert.doesNotMatch(csp, /unsafe-eval/);
+  // Scripts run only with this response's nonce: no 'unsafe-inline' for scripts, every script tag carries it.
+  const scriptSrc = csp.split(";").find((d) => d.trim().startsWith("script-src")) ?? "";
+  assert.doesNotMatch(scriptSrc, /unsafe-inline/);
+  const nonce = scriptSrc.match(/'nonce-([^']+)'/)?.[1];
+  assert.ok(nonce, "a nonce is issued");
+  const body = await r.text();
+  const scripts = [...body.matchAll(/<script[^>]*>/g)].map((m) => m[0]);
+  assert.ok(scripts.length > 0);
+  for (const tag of scripts) assert.ok(tag.includes(`nonce="${nonce}"`), tag);
+  const again = (await page("/sign-in")).headers.get("content-security-policy") ?? "";
+  assert.notEqual(again.match(/'nonce-([^']+)'/)?.[1], nonce); // fresh per request
   assert.equal(r.headers.get("x-frame-options"), "DENY");
   assert.equal(r.headers.get("x-content-type-options"), "nosniff");
-  assert.equal(r.headers.get("referrer-policy"), "no-referrer");
+  assert.equal(r.headers.get("referrer-policy"), "same-origin"); // no-referrer makes browsers send Origin: null on form POSTs
   assert.equal(r.headers.get("x-powered-by"), null);
 });
 
@@ -248,4 +259,40 @@ test("Saqrih platform staff see the organisation list; customers do not get plat
   assert.ok(r.body.includes("Sidra PRO Services"));
   const customer = await html("/platform/orgs", await cookieFor("A", "company_admin"));
   assert.ok(customer.body.includes("You do not have permission"));
+});
+
+// ---------------------------------------------------------------------------
+// M6 review fixes
+test("pages are never cached, but hashed static assets are (slow connections, §51)", async () => {
+  const signIn = await page("/sign-in");
+  assert.equal(signIn.headers.get("cache-control"), "no-store");
+  const src = (await signIn.text()).match(/\/_next\/static\/[^"]+\.(?:js|css)/)?.[0];
+  assert.ok(src, "a static asset is referenced");
+  const asset = await page(src);
+  assert.equal(asset.status, 200);
+  assert.doesNotMatch(asset.headers.get("cache-control") ?? "", /no-store/);
+  assert.match(asset.headers.get("cache-control") ?? "", /immutable/);
+});
+
+test("forms are offered only to roles that can use them", async () => {
+  const D = org("D");
+  const officer = s.users.filter((u) => u.orgKey === "D" && u.roleKey === "agency_officer")[1];
+  const tD = await tokenFor(officer.id, D);
+  const call = (path, body) => fetch(`${API}${path}`, { method: "POST", headers: { Authorization: `Bearer ${tD}`, "content-type": "application/json" }, body: JSON.stringify(body) }).then((r) => r.json());
+  const cs = await call(`/orgs/${D}/cases`, { title: "Role gating case", serviceType: "visa", clientOrgId: org("A") });
+  await call(`/orgs/${D}/cases/${cs.id}/quotes`, { agencyFee: 10, governmentFee: 5 });
+  // Finance may approve quotes but not comment (no case.write).
+  const fin = await html(`/cases/${cs.id}`, await cookieFor("A", "finance"));
+  assert.match(fin.body, /value="approved"/);
+  assert.doesNotMatch(fin.body, /action="\/actions\/cases\/comment"/);
+  // A PRO officer may comment but not decide quotes (no case.approve).
+  const pro = await html(`/cases/${cs.id}`, await cookieFor("A", "pro_officer"));
+  assert.match(pro.body, /action="\/actions\/cases\/comment"/);
+  assert.doesNotMatch(pro.body, /value="approved"/);
+  // Auditors can read required documents but not change them.
+  const aud = await html("/settings/requirements", await cookieFor("A", "auditor"));
+  assert.equal(aud.status, 200);
+  assert.doesNotMatch(aud.body, /action="\/actions\/requirements\/(add|toggle)"/);
+  const hr = await html("/settings/requirements", await cookieFor("A", "hr_manager"));
+  assert.match(hr.body, /action="\/actions\/requirements\/add"/);
 });

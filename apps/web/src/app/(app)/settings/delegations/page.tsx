@@ -56,8 +56,8 @@ export default async function Delegations({ searchParams }: { searchParams: Prom
           <fieldset>
             <legend>{t("scopes")}</legend>
             {SCOPES.map((s) => (
-              <label key={s} style={{ display: "inline-flex", alignItems: "center", gap: 6, fontWeight: 400, marginInlineEnd: 12 }}>
-                <input type="checkbox" name="scope" value={s} style={{ minHeight: 24 }} defaultChecked={s === "renewals"} /> {s}
+              <label key={s} className="check check-inline">
+                <input type="checkbox" name="scope" value={s} defaultChecked={s === "renewals"} /> {s}
               </label>
             ))}
           </fieldset>

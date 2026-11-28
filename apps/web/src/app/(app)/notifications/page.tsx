@@ -25,12 +25,17 @@ export default async function Notifications({ searchParams }: { searchParams: Pr
       {r.items.length === 0 ? (
         <Empty t={t} />
       ) : (
-        <ul>
+        <ul className="spaced">
           {r.items.map((n) => {
             const { label, href } = text(n);
             return (
-              <li key={n.id} style={{ marginBlockEnd: 8 }}>
-                {n.readAt ? null : <strong aria-label="unread">● </strong>}
+              <li key={n.id}>
+                {n.readAt ? null : (
+                  <strong>
+                    <span aria-hidden="true">● </span>
+                    <span className="visually-hidden">{t("unread")}: </span>
+                  </strong>
+                )}
                 {href ? <a href={href}>{label}</a> : label} <Muted>{n.createdAt.slice(0, 10)}</Muted>
                 {n.readAt ? null : (
                   <PostForm action="/actions/notifications/read" back="/notifications">

@@ -9,7 +9,9 @@ const id = (prefix) => {
 
 export const SEED_IDS = {};
 
-export function buildSeed() {
+/** `demo: true` (local demo only) appends one empty "new signup" company, after everything else, so
+ *  every other seeded id is unchanged and the test suites see the same data. */
+export function buildSeed({ demo = false } = {}) {
   n = 0;
   const orgs = [
     { key: "A", id: id("0a000000"), kind: "company", name: "Al Nakheel Trading W.L.L. (sample)", cr: "S-10001" },
@@ -110,6 +112,14 @@ export function buildSeed() {
     const user = { id: id("0e000000"), email: `staff${i + 1}.p@sample.test`, name: `Saqrih Staff ${i + 1} (sample)`, orgKey: "P", roleKey: rk, index: i };
     users.push(user);
     memberships.push({ id: id("0a110000"), orgId: platform.id, userId: user.id, roleKey: rk, status: "active", mfa: rk === "platform_admin" });
+  }
+  if (demo) {
+    // A company that has just signed up: one admin, no employees or documents. Shows onboarding.
+    const org = { key: "E", id: id("0e100000"), kind: "company", name: "Qatar Bay Logistics W.L.L. (sample, new signup)", cr: "S-10004" };
+    orgs.push(org);
+    const user = { id: id("0e000000"), email: "admin.e@sample.test", name: "Hessa Demo (sample)", orgKey: "E", roleKey: "company_admin", index: 0 };
+    users.push(user);
+    memberships.push({ id: id("0a110000"), orgId: org.id, userId: user.id, roleKey: "company_admin", status: "active", mfa: true });
   }
   return { orgs, users, memberships, delegations, agencyOwner, multi, branches, departments, employees, documents };
 }

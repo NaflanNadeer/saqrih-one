@@ -56,6 +56,9 @@ input, select, textarea {
   color: var(--forest);
 }
 textarea { padding: var(--space); min-height: 96px; width: 100%; }
+/* A control is never wider than its container (a long option text would push a phone layout sideways). */
+input, select, textarea { max-width: 100%; }
+label { min-width: 0; grid-template-columns: minmax(0, 1fr); }
 label { display: grid; gap: 4px; font-weight: 600; }
 
 table { width: 100%; border-collapse: collapse; background: var(--surface); }
@@ -74,3 +77,19 @@ th { font-size: 13px; text-transform: uppercase; letter-spacing: 0.04em; color: 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* Skip link: hidden until focused, then shown at the top (WCAG 2.4.1 and 2.4.7: it must be visible when focused). */
+.skip-link { position: absolute; inset-inline-start: var(--space); inset-block-start: -100px; z-index: 10; padding: var(--space) calc(var(--space) * 2); background: var(--forest); color: #fff; border-radius: var(--radius); }
+.skip-link:focus, .skip-link:focus-visible { inset-block-start: var(--space); color: #fff; }
+
+/* Shared helpers that replace inline style attributes (the CSP allows no inline styles in production). */
+.check { display: flex; gap: var(--space); align-items: center; font-weight: 400; }
+.check input { min-height: 24px; min-width: 24px; }
+.check-inline { display: inline-flex; margin-inline-end: calc(var(--space) * 1.5); }
+.normal { font-weight: 400; }
+.spaced > li { margin-block-end: var(--space); }
+.narrow { max-width: 720px; margin: 48px auto; padding: 24px; }
+.demo-banner-text { margin: 0; }
+.demo-banner { margin: 0; padding: var(--space) calc(var(--space) * 2); background: var(--lime); color: var(--forest); font-weight: 600; text-align: center; border-block-end: 1px solid var(--forest); }
+.help { color: var(--sage-strong); max-width: 70ch; }
+.contents { display: contents; }

@@ -1,16 +1,12 @@
-import { BUILT_IN_ROLES, type Permission } from "@saqrih/types";
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
-import { PostForm } from "@/components/ui";
+import { DemoBanner, PostForm } from "@/components/ui";
 import type { MessageKey } from "@/i18n/messages";
 import { getT } from "@/i18n/server";
-import { getMe, sessionToken } from "@/lib/server";
+import { can } from "@/lib/permissions";
+import { config, getMe, sessionToken } from "@/lib/server";
 import s from "./shell.module.css";
 
-/** What the role can do, for showing or hiding links only. The API enforces every permission. */
-function can(role: string, p: Permission): boolean {
-  return ((BUILT_IN_ROLES as Record<string, readonly string[]>)[role] ?? []).includes(p);
-}
 
 export default async function AppLayout({ children }: { children: ReactNode }) {
   if (!(await sessionToken())) redirect("/sign-in");
@@ -36,9 +32,12 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
             ["/home", "home", true],
             ["/employees", "employees", can(ws.role, "employee.read")],
             ["/documents", "documents", can(ws.role, "document.read")],
+            ["/calendar", "calendar", can(ws.role, "document.read")],
+            ["/imports", "imports", can(ws.role, "employee.import")],
             ["/cases", "cases", can(ws.role, "case.read")],
             ["/reports/overdue", "reports", can(ws.role, "report.read")],
             ["/notifications", "notifications", true],
+            ["/settings/members", "members", can(ws.role, "member.read")],
             ["/settings/delegations", "delegations", can(ws.role, "delegation.manage")],
             ["/settings/requirements", "requirements", can(ws.role, "report.read")],
             ["/settings/support", "supportRequests", can(ws.role, "support.approve")],
@@ -46,7 +45,8 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
 
   return (
     <div className={s.shell}>
-      <a className="visually-hidden" href="#main">Skip to content</a>
+      <a className="skip-link" href="#main">{t("skipToContent")}</a>
+      {config.demo ? <DemoBanner t={t} /> : null}
       <header className={s.header}>
         <span className={s.brand}>{t("appName")}</span>
         {/* The active tenant is always visible (plan: workspace switcher shows the org name). */}
@@ -72,7 +72,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
           <button className="secondary">{t("signOut")}</button>
         </PostForm>
       </header>
-      <nav className={s.nav} aria-label="Main">
+      <nav className={s.nav} aria-label={t("mainNav")}>
         {links
           .filter(([, , ok]) => ok)
           .map(([href, key]) => (

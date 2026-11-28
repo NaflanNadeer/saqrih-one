@@ -1,4 +1,4 @@
-.shell { min-height: 100vh; display: grid; grid-template-rows: auto auto auto 1fr; }
+.shell { min-height: 100vh; display: flex; flex-direction: column; }
 .header {
   display: flex;
   flex-wrap: wrap;
@@ -21,4 +21,4 @@
 }
 .nav a { min-height: var(--touch); display: inline-flex; align-items: center; padding: 0 var(--space); font-weight: 600; }
 .draft { margin: 0; padding: var(--space) calc(var(--space) * 3); background: #fff7e6; color: var(--due); }
-.main { padding: calc(var(--space) * 3); max-width: 1200px; width: 100%; margin-inline: auto; }
+.main { flex: 1; padding: calc(var(--space) * 3); max-width: 1200px; width: 100%; margin-inline: auto; }

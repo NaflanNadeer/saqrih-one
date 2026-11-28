@@ -1,6 +1,6 @@
 # Saqrih One
 
-This is the platform for a Qatar workforce compliance and PRO-agency product. The current milestone is **M6: web client**. It is a server-rendered Next.js app (`apps/web`) for companies, PRO agencies, client portals and Saqrih staff. It sits on the M1–M5 API: foundation, employees and import, documents and reminders, agency cases, and pilot hardening.
+This is the platform for a Qatar workforce compliance and PRO-agency product. The current milestone is **M7.2: calculator rules checked against the law** (public calculators at `/tools`: gratuity, final settlement, annual leave, overtime and notice period released after checking against the texts in `docs/sources/`, owner-approved and not lawyer-reviewed; minimum wage still a draft; real-browser tests in Edge; ADR-017). M6.2 added the one-command local demo (`pnpm demo`) and pilot polish. M6.1 added data entry, documents and attachments, the import wizard, calendar, members, CSP nonces and accessibility checks. M6 was the web client itself. It is a server-rendered Next.js app (`apps/web`) for companies, PRO agencies, client portals and Saqrih staff. It sits on the M1–M5 API: foundation, employees and import, documents and reminders, agency cases, and pilot hardening.
 
 Plan: https://claude.ai/artifact/Hmr4TDoT1BhbsNzJmr2W6Y · Milestone reports: `docs/milestones/` · Decisions: `docs/adr/` · API contract: `docs/api/openapi.json`
 
@@ -32,14 +32,38 @@ curl localhost:3000/health
 - **Reminders** fire at 08:00 Qatar time on the planned days before expiry. Recipients are members with `document.write`.
 Local tokens come from `POST /dev/token` with `{"userId": "...", "orgId": "...", "mfa": true}`. That endpoint exists only when `DEV_AUTH_ENABLED=true`, and the config refuses that setting in production.
 
-## Run the web app locally
+## Run the demo (one command)
+With PostgreSQL running (see Requirements):
+```bash
+pnpm install
+pnpm demo            # builds, creates the saqrih_demo database on first run, starts API + worker + web
+# open http://127.0.0.1:3001 and pick a persona from the suggested tour; Ctrl+C stops everything
+pnpm demo --reset    # start again from fresh synthetic data
+```
+- **Synthetic data only, this computer only** (ADR-016). Everything listens on 127.0.0.1. Files are stored locally, the scanner is the development one, and emails are captured, never sent. Every page shows a demo banner.
+- **Its own database and folders:** `saqrih_demo`, `.data/demo-storage`, `.data/demo-logs`. It never touches `saqrih_dev` or the test databases.
+- **Ports 3000 and 3001 must be free.** Stop `pnpm dev` or a running API first.
+- **"Qatar Bay Logistics (sample, new signup)"** is an empty company, there to show the getting-started checklist and the import wizard from scratch. `/imports` offers a template CSV.
+
+## Free tools
+Public calculators at `/tools`. No sign-in, nothing stored, no API calls (ADR-017).
+- **Live, `general` (no legal claims):** service duration, daily and hourly wage, document renewal planner.
+- **Live, `owner-approved`:** gratuity, final settlement, annual leave, overtime, notice period.
+  - Checked on 2026-11-29 against the texts in `docs/sources/` (see its README) and approved by the owner. They are **not reviewed by a lawyer**, and each page says so.
+  - Every assumption cites its article of the law.
+- **Draft, off by default:** the minimum-wage check. Its texts (Law No. 17 of 2020, Decision No. 25 of 2020) are not yet in `docs/sources/`.
+  - `FREE_TOOLS_DRAFTS=preview` (or `pnpm demo --draft-tools`) shows it under a "DRAFT, NOT LEGAL ADVICE" banner.
+- **Rules and calculations** live in `packages/calculations` (`tools.ts` is the registry). Each result can be downloaded as a text summary.
+
+## Run the web app locally (development)
 ```bash
 node scripts/dev-personas.mjs .data/dev-personas.json      # synthetic sign-in personas
 cd apps/web
 API_URL=http://127.0.0.1:3000 WEB_DEV_AUTH=true DEV_PERSONAS_FILE=../../.data/dev-personas.json pnpm dev
 # open http://localhost:3001 and pick a persona
 ```
-- **Dev sign-in.** `WEB_DEV_AUTH` works only with `pnpm dev` (NODE_ENV=development). A production build refuses to start with it.
+- **Dev sign-in.** `WEB_DEV_AUTH` works with `pnpm dev`, or with a production build only in the local demo (`WEB_DEMO=local`, ADR-016). Otherwise a production build refuses to serve. Persona sign-in, and the API's `/dev/token`, answer only requests addressed to `localhost`, `127.0.0.1` or `[::1]`.
+- **On Windows, delete `apps/web/.next` before running `pnpm build` after `pnpm dev`.** The dev server leaves a `.next/server/middleware` directory that the production build cannot replace (EPERM).
 - **Server-side only.** Pages render on the server, changes are plain HTML forms, and the API token lives in an `httpOnly` cookie that browser JavaScript never sees (ADR-007).
 
 ## Endpoints

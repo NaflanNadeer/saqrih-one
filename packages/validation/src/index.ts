@@ -202,10 +202,14 @@ export const importBatchSchema = z.object({
   headers: z.array(z.string()),
   createdAt: z.string(),
   summary: importSummarySchema.nullable(),
+  suggestedColumns: z.record(z.string(), z.number().int()),
+  // dateFormatChosen: the user picked the date format (false: detected from the file).
+  options: z.object({ columns: z.record(z.string(), z.number().int()), dateFormat: z.string(), onExisting: z.string(), dateFormatChosen: z.boolean() }).nullable(),
+  blockers: z.array(z.string()),
+  dateFormat: z.object({ used: z.enum(["YMD", "DMY", "MDY"]).nullable(), ambiguous: z.boolean() }).nullable(),
 });
 
 export const importUploadResponseSchema = importBatchSchema.extend({
-  suggestedColumns: z.record(z.string(), z.number().int()),
   sample: z.array(z.array(z.string())),
 });
 

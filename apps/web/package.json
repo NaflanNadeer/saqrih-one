@@ -4,12 +4,13 @@
   "private": true,
   "scripts": {
     "dev": "next dev -p 3001",
-    "build": "next build",
+    "build": "node ../../scripts/clean-dir.mjs .next && next build",
     "start": "next start -p 3001",
     "typecheck": "tsc --noEmit",
     "test": "node --test --test-concurrency=1 \"test/*.test.mjs\""
   },
   "dependencies": {
+    "@saqrih/calculations": "workspace:*",
     "@saqrih/types": "workspace:*",
     "next": "16.4.6",
     "react": "19.3.1",
@@ -19,6 +20,9 @@
     "@types/node": "22.10.2",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
+    "axe-core": "4.14.1",
+    "jsdom": "31.0.1",
+    "playwright-core": "1.65.1",
     "typescript": "5.7.2"
   }
 }
