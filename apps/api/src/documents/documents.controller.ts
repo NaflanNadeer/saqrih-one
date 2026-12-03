@@ -429,7 +429,11 @@ export class DocumentsController {
       await this.loadDoc(c, t.orgId, docId);
       return (
         await c.query<{ id: string; file_name: string | null; content_type: string; size_bytes: number; scan_status: string; created_at: Date }>(
-          "select id, file_name, content_type, size_bytes, scan_status, created_at from attachment where org_id = $1 and document_id = $2 order by created_at",
+          `select a.id, a.file_name, a.content_type, a.size_bytes, a.scan_status, a.created_at from attachment a
+              where a.org_id = $1 and a.document_id = $2
+                and (a.renewal_submission_id is null
+                     or exists (select 1 from renewal_submission rs where rs.id = a.renewal_submission_id and rs.org_id = a.org_id and rs.status = 'accepted'))
+              order by a.created_at`,
           [t.orgId, docId],
         )
       ).rows;

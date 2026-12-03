@@ -114,5 +114,15 @@ Each draft lists its own open questions in code (`openQuestions`), and the same 
   - **Art. 79:** four weeks applies once service is *more than* five years (from day 1,826).
   - **Art. 49 (amended):** the threshold is "after the second year", using 365-day years. Not giving notice costs the **basic** wage for the period. Notice dates before 31 August 2020 are refused.
   - **Art. 39 (amended, probation):** employer ending the contract: at least one month's notice. Worker moving to another employer: at least one month. Worker leaving Qatar: the agreed notice, at most two months. Probation is at most six months.
-- **Still a draft:** the minimum-wage check. Law No. 17 of 2020 and Decision No. 25 of 2020 were not provided.
+- **Still a draft:** the minimum-wage check. Law No. 17 of 2020 and Decision No. 25 of 2020 were not provided. (Released in M7.3, see below.)
 - **Known gaps:** the Arabic text of Law No. 14 of 2004 (which prevails, Art. 9) was not available. The English translation has at least one error (Art. 73 "eighty four hours" for 48), and amendments other than Decree-Law No. 18 of 2020 were not checked.
+
+## Amendment (M7.3): minimum wage released; no drafts left
+- **Texts checked (2026-11-29):** Law No. 17 of 2020 and Ministerial Decision No. 25 of 2020, both unofficial English translations, in `docs/sources/`. The minimum-wage check is now `owner-approved`.
+- **What the texts confirmed:** QAR 1,000 basic a month, plus QAR 500 accommodation and QAR 300 food a month whenever the employer does not provide them (Decision Art. 2). It covers workers **and domestic workers** (Law Art. 1).
+- **What the texts added:**
+  - **Wages that aren't fixed** are topped up to the minimum each month (Law Art. 4). The tool has a "not fixed" option and shows the shortfall.
+  - The minimum is for **regular working hours** (Decision Art. 1).
+  - The amount is **reviewed at least yearly** (Law Art. 2). The page says a later decision may have changed it.
+- **Correction:** the draft's in-force date, 20 March 2021, came from memory and is not in the texts. The Decision is in force six months after Gazette publication (Art. 5), and the texts give no publication date. The tool now refuses dates before 27 February 2021 (the earliest possible) and warns until May 2021.
+- **No drafts remain.** The draft gate (`FREE_TOOLS_DRAFTS`, page and summary checks) stays for future rules. Its release logic is unit-tested in `packages/calculations`; with no draft tool, the web tests check that the index shows no draft and that the flag changes nothing.

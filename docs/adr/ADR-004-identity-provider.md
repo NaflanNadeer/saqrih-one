@@ -1,6 +1,6 @@
 # ADR-004: Identity provider
 
-Status: **Proposed — needs owner approval.** This is a desk comparison from documentation knowledge. A hands-on spike has not been run.
+Status: **Accepted: Keycloak.** Approved by the owner on 2026-12-04 and tested locally in M9.2. Hosting isn't chosen or bought.
 
 ## Requirements
 - OIDC
@@ -30,10 +30,10 @@ Keycloak, self-hosted in the same Doha region as the API.
 - Tenancy stays in our database (`membership`). Keycloak issues identity only.
 - The API trades the dev `TokenVerifier` for an OIDC/JWKS verifier with no change to the guards.
 
-## Before acceptance
+## Still to check before production
 1. Run a 2-day spike: phone OTP via an SMS provider that delivers to Qatar numbers, Apple sign-in, and token lifetimes.
 2. Measure memory on the target VM size.
-3. Get owner approval.
+3. ~~Get owner approval.~~ Done.
 
 ## Consequences if accepted
 - Ops must run, patch and back up Keycloak.

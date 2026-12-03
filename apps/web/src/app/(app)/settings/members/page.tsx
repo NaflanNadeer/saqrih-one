@@ -4,7 +4,7 @@ import { getT } from "@/i18n/server";
 import { can } from "@/lib/permissions";
 import { api, load, requireWorkspace } from "@/lib/server";
 
-interface Member { id: string; status: string; role: string; displayName: string | null; pendingInvite: boolean }
+interface Member { id: string; status: string; role: string; displayName: string | null; pendingInvite: boolean; invitedEmail: string | null; self: boolean }
 
 export default async function Members({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const { ws, base } = await requireWorkspace();
@@ -33,9 +33,48 @@ export default async function Members({ searchParams }: { searchParams: Promise<
         <tbody>
           {r.data.items.map((m) => (
             <tr key={m.id}>
-              <td>{m.displayName ?? t("invited")}</td>
+              <td>{m.displayName ?? (m.invitedEmail ? `${m.invitedEmail} ${t("invited")}` : t("invited"))}</td>
               <td>{label("role", m.role)}</td>
-              <td>{label("memberStatus", m.status)}</td>
+              <td>
+                {label("memberStatus", m.status)}
+                {m.pendingInvite && can(ws.role, "member.invite") ? (
+                  <Row>
+                    {(["resend", "cancel"] as const).map((a) => (
+                      <PostForm key={a} action={`/actions/members/${a}`} back="/settings/members">
+                        <input type="hidden" name="id" value={m.id} />
+                        <button className="secondary" aria-label={`${t(a === "resend" ? "inviteResend" : "inviteCancel")}: ${m.invitedEmail ?? ""}`}>
+                          {t(a === "resend" ? "inviteResend" : "inviteCancel")}
+                        </button>
+                      </PostForm>
+                    ))}
+                  </Row>
+                ) : null}
+                {!m.pendingInvite && !m.self && can(ws.role, "member.invite") ? (
+                  <Row>
+                    {m.status === "active" && m.role !== "employee_self" && roles.length > 0 ? (
+                      <PostForm action="/actions/members/role" back="/settings/members">
+                        <input type="hidden" name="id" value={m.id} />
+                        <select name="roleKey" defaultValue={m.role} aria-label={`${t("role")}: ${m.displayName ?? ""}`}>
+                          {roles.map((k) => (
+                            <option key={k} value={k}>
+                              {label("role", k)}
+                            </option>
+                          ))}
+                        </select>
+                        <button className="secondary" aria-label={`${t("changeRole")}: ${m.displayName ?? ""}`}>
+                          {t("changeRole")}
+                        </button>
+                      </PostForm>
+                    ) : null}
+                    <PostForm action={`/actions/members/${m.status === "active" ? "suspend" : "restore"}`} back="/settings/members">
+                      <input type="hidden" name="id" value={m.id} />
+                      <button className="secondary" aria-label={`${t(m.status === "active" ? "removeAccess" : "restoreAccess")}: ${m.displayName ?? ""}`}>
+                        {t(m.status === "active" ? "removeAccess" : "restoreAccess")}
+                      </button>
+                    </PostForm>
+                  </Row>
+                ) : null}
+              </td>
             </tr>
           ))}
         </tbody>

@@ -47,27 +47,20 @@ const get = async (base, path, headers = {}) => {
   return { status: r.status, body: await r.text(), headers: r.headers };
 };
 
-test("index: nine tools; general and checked ones linked; the remaining draft marked and not linked while off", async () => {
+test("index: nine tools, all on: three general, six checked against the law; no drafts, with or without the preview flag", async () => {
   const r = await get(OFF, "/tools");
   assert.equal(r.status, 200);
   assert.ok(!r.headers.get("set-cookie"), "no cookie for a public page");
-  for (const id of ["service-duration", "wage-rates", "renewal-planner", "gratuity", "final-settlement", "annual-leave", "overtime", "notice-period"]) assert.ok(r.body.includes(`href="/tools/${id}"`), id);
-  assert.ok(!r.body.includes(`href="/tools/minimum-wage"`), "the draft is not linked while off");
-  assert.equal((r.body.match(/>Checked against the law</g) ?? []).length, 5);
+  for (const id of ["service-duration", "wage-rates", "renewal-planner", "gratuity", "final-settlement", "annual-leave", "overtime", "notice-period", "minimum-wage"]) {
+    assert.ok(r.body.includes(`href="/tools/${id}"`), id);
+  }
   // Count rendered badges only (the RSC payload repeats the text in a script).
-  assert.equal((r.body.match(/>Draft: rules being checked</g) ?? []).length, 1);
+  assert.equal((r.body.match(/>Checked against the law</g) ?? []).length, 6);
+  assert.equal((r.body.match(/>Ready to use</g) ?? []).length, 3);
+  assert.equal((r.body.match(/>Draft: rules being checked</g) ?? []).length, 0);
+  // The preview flag only affects drafts; with none left it changes nothing.
   const p = await get(PREVIEW, "/tools");
-  assert.ok(p.body.includes('href="/tools/minimum-wage"'), "linked in preview");
-});
-
-test("drafts are off by default: no form, no numbers, no summary, even with inputs in the URL", async () => {
-  const r = await get(OFF, "/tools/minimum-wage?basic=900&food=300&housing=500&asOf=2026-01-01");
-  assert.equal(r.status, 200);
-  assert.ok(r.body.includes("This calculator is waiting for its rules to be checked"));
-  assert.ok(!r.body.includes('action="/tools/minimum-wage"'), "no calculator form");
-  assert.ok(!r.body.includes('name="basic"'), "no inputs");
-  assert.ok(!r.body.includes("Below the minimum"), "no result");
-  assert.equal((await get(OFF, "/tools/minimum-wage/summary.txt?basic=900&asOf=2026-01-01")).status, 404);
+  assert.equal((p.body.match(/>Draft: rules being checked</g) ?? []).length, 0);
   assert.equal((await get(OFF, "/tools/no-such-tool")).status, 404);
 });
 
@@ -94,14 +87,17 @@ test("bad input is shown on the field, with aria-invalid and a message, and no r
   assert.ok(!r.body.includes('data-testid="headline"'));
 });
 
-test("preview: the remaining draft computes under the draft banner, with what is still to be checked; the summary says DRAFT", async () => {
-  const q = "basic=900&food=300&housing=500&asOf=2026-01-01";
-  const r = await get(PREVIEW, `/tools/minimum-wage?${q}`);
-  assert.ok(r.body.includes("DRAFT, NOT LEGAL ADVICE."));
-  assert.match(r.body, /data-testid="headline">Below the minimum</);
-  assert.ok(r.body.includes("Still to be checked"));
-  const text = await (await fetch(`${PREVIEW}/tools/minimum-wage/summary.txt?${q}`)).text();
-  assert.ok(text.includes("DRAFT: these rules have not yet been checked against the official text of the law"));
+test("minimum wage (Law 17/2020, Decision 25/2020): checked note, shortfall, not-fixed wages, both texts cited", async () => {
+  const q = "basic=900&food=250&housing=500&asOf=2026-01-01";
+  const r = await get(OFF, `/tools/minimum-wage?${q}`);
+  assert.match(r.body, /data-testid="headline">Below the minimum by QAR 150\.00 a month</);
+  assert.ok(r.body.includes("Checked on 2026-11-29 against the texts of the law listed under Sources"));
+  assert.ok(r.body.includes("Law No. 17 of 2020 determining the national minimum wage") && r.body.includes("Ministerial Decision No. 25 of 2020"));
+  assert.ok(!r.body.includes("DRAFT, NOT LEGAL ADVICE"));
+  const piece = await get(OFF, "/tools/minimum-wage?basic=820&notFixed=on&foodProvided=on&housingProvided=on&asOf=2026-01-01");
+  assert.match(piece.body, /data-testid="headline">Below the minimum by QAR 180\.00 a month</);
+  const text = await (await fetch(`${OFF}/tools/minimum-wage/summary.txt?${q}`)).text();
+  assert.ok(text.includes("Result: Below the minimum by QAR 150.00 a month") && text.includes("Not reviewed by a lawyer"));
 });
 
 test("checked tools: on by default, with what they were checked against, the article sources, and no draft banner", async () => {
@@ -150,11 +146,11 @@ test("accessibility and keyboard (static): axe clean; skip link first; one h1", 
   const pages = [
     [OFF, "/tools"],
     [OFF, "/tools/minimum-wage"],
+    [OFF, "/tools/minimum-wage?basic=900&food=250&housing=500&asOf=2026-01-01"],
     [OFF, "/tools/gratuity?startDate=2016-01-17&endDate=2026-11-27&lastBasic=12000"],
     [OFF, "/tools/final-settlement?startDate=2016-01-17&lastBasic=12000&untakenLeaveDays=5"],
     [OFF, "/tools/wage-rates?monthly=abc"],
     [OFF, "/tools/renewal-planner?expiresOn=2026-12-01&today=2027-01-01"],
-    [PREVIEW, "/tools/minimum-wage?basic=900&foodProvided=on&housing=500&asOf=2026-01-01"],
   ];
   for (const [base, p] of pages) {
     const { body } = await get(base, p);

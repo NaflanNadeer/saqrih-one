@@ -22,6 +22,11 @@ export const inviteMemberSchema = z
     roleKey: z.enum(roleKeys),
   })
   .strict();
+/** M9.4: exactly one change per call. */
+export const updateMemberSchema = z
+  .object({ roleKey: z.enum(roleKeys).optional(), status: z.enum(["active", "suspended"]).optional() })
+  .strict()
+  .refine((v) => (v.roleKey === undefined) !== (v.status === undefined), "send either roleKey or status");
 export type InviteMemberInput = z.infer<typeof inviteMemberSchema>;
 
 export const devTokenRequestSchema = z
@@ -329,12 +334,23 @@ export const downloadLinkSchema = z.object({ url: z.string(), expiresAt: z.strin
 
 export const notificationSchema = z.object({
   id: uuidSchema,
-  kind: z.enum(["document.expiry", "case.update"]),
+  kind: z.enum(["document.expiry", "case.update", "renewal.submitted", "renewal.reviewed"]),
   documentId: uuidSchema.nullable(),
   data: z.record(z.string(), z.unknown()),
   createdAt: z.string(),
   readAt: z.string().nullable(),
 });
+
+/** M9.1: OIDC sign-in and sessions (ADR-019). */
+export const sessionCreateSchema = z.object({ idToken: z.string().min(1).max(16_384), nonce: z.string().min(32).max(128) }).strict();
+export const sessionSchema = z.object({ token: z.string(), expiresIn: z.number().int() });
+export const sessionSwitchSchema = z.object({ orgId: uuidSchema }).strict();
+
+/** M8.2: email on/off per category for the caller. In-app notifications are always on. */
+export const notificationPreferencesSchema = z
+  .object({ emailDocumentExpiry: z.boolean(), emailCaseUpdates: z.boolean(), emailRenewals: z.boolean() })
+  .strict();
+export type NotificationPreferences = z.infer<typeof notificationPreferencesSchema>;
 
 export const notificationListQuerySchema = z
   .object({ unread: z.enum(["true", "false"]).optional(), limit: z.coerce.number().int().min(1).max(100).default(50) })
@@ -554,7 +570,19 @@ export const platformOrgSchema = z.object({
   crNo: z.string().nullable(),
   verified: z.boolean(),
   createdAt: z.string(),
+  /** Somebody has accepted an invitation, so the organisation manages its own members. */
+  joined: z.boolean(),
 });
+const adminEmail = z.string().trim().toLowerCase().email().max(254);
+export const platformInviteAdminSchema = z.object({ adminEmail }).strict();
+export const platformOrgCreateSchema = z
+  .object({
+    kind: z.enum(["company", "agency"]),
+    legalName: z.string().trim().min(1).max(200),
+    crNo: z.string().trim().regex(/^[A-Za-z0-9/-]{1,30}$/),
+    adminEmail,
+  })
+  .strict();
 
 export const supportRequestCreateSchema = z
   .object({
@@ -575,4 +603,115 @@ export const supportAccessSchema = z.object({
   requestedAt: z.string(),
   decidedAt: z.string().nullable(),
   expiresAt: z.string().nullable(),
+});
+
+// ---------------------------------------------------------------------------
+// M8: employee self-service
+// ---------------------------------------------------------------------------
+
+/** HR grants self-service to an employee by inviting their email (employee.write + member.invite). */
+export const selfServiceGrantSchema = z.object({ email: z.string().trim().toLowerCase().email().max(254) }).strict();
+
+export const selfServiceStatusSchema = z.object({
+  /** none: not offered; invited: email invited, not yet signed in; active: linked to a signed-in user; suspended: access removed. */
+  status: z.enum(["none", "invited", "active", "suspended"]),
+  email: z.string().nullable(),
+});
+
+/** A worker reports that a document was renewed; HR accepts (which updates the document) or rejects. */
+export const renewalSubmitSchema = z
+  .object({ newExpiresOn: z.iso.date(), note: z.string().trim().min(1).max(500).optional() })
+  .strict();
+
+export const renewalRejectSchema = z.object({ reason: z.string().trim().min(1).max(500) }).strict();
+
+export const renewalSubmissionSchema = z.object({
+  id: uuidSchema,
+  documentId: uuidSchema,
+  documentType: z.string(),
+  employeeId: uuidSchema,
+  employeeName: z.string(),
+  staffNo: z.string(),
+  currentExpiresOn: z.iso.date().nullable(),
+  newExpiresOn: z.iso.date(),
+  note: z.string().nullable(),
+  status: z.enum(["pending", "accepted", "rejected"]),
+  reason: z.string().nullable(),
+  createdAt: z.string(),
+  reviewedAt: z.string().nullable(),
+  /** M8.1: the photo or PDF the worker attached, if any. HR can open it once scanned clean. */
+  file: z
+    .object({ attachmentId: uuidSchema, scanStatus: z.enum(["pending", "clean", "infected", "error"]), contentType: z.string(), sizeBytes: z.number().int() })
+    .nullable(),
+});
+export const renewalSubmissionListSchema = z.object({ items: z.array(renewalSubmissionSchema) });
+export const renewalListQuerySchema = z.object({ status: z.enum(["pending", "accepted", "rejected"]).default("pending") }).strict();
+
+/** What a worker sees about themselves. No document numbers, no files: expiry information only. */
+export const selfViewSchema = z.object({
+  employee: z.object({ id: uuidSchema, staffNo: z.string(), fullName: z.string(), jobTitle: z.string().nullable(), status: z.string() }),
+  documents: z.array(
+    z.object({
+      id: uuidSchema,
+      typeCode: z.string(),
+      typeName: z.string(),
+      expiresOn: z.iso.date().nullable(),
+      expiry: z.object({ status: z.enum(EXPIRY_STATUSES), daysLeft: z.number().int().nullable() }),
+      pendingSubmission: z.object({ id: uuidSchema, newExpiresOn: z.iso.date(), createdAt: z.string() }).nullable(),
+    }),
+  ),
+  submissions: z.array(renewalSubmissionSchema),
+});
+
+// ---------------------------------------------------------------------------
+// M11: salaries and WPS
+// ---------------------------------------------------------------------------
+
+const eid = z.string().trim().regex(/^[0-9]{7,8}$/);
+const bankCode = z.string().regex(/^[A-Z]{3}$/);
+const bankAccount = z.string().max(60).transform((v) => v.replace(/[\s-]/g, "").toUpperCase()).refine((v) => /^[A-Z0-9]{4,29}$/.test(v), "letters and digits only");
+const basicSalary = qar.refine((v) => v >= 0.01, "must be more than 0");
+
+/** An omitted IBAN or account keeps the one on record. */
+export const payrollEmployerPutSchema = z.object({ employerEid: eid, payerEid: eid, payerBank: bankCode, payerIban: bankAccount.optional() }).strict();
+export const payrollEmployerSchema = z.object({ employerEid: z.string(), payerEid: z.string(), payerBank: z.string(), ibanMasked: z.string() });
+export const employeePayPutSchema = z.object({ basic: basicSalary, housing: qar, food: qar, transport: qar, bank: bankCode, account: bankAccount.optional() }).strict();
+export const employeePaySchema = z.object({ basic: z.number(), housing: z.number(), food: z.number(), transport: z.number(), bank: z.string(), accountMasked: z.string() });
+export const payrollCreateSchema = z.object({ month: z.string().regex(/^20[0-9]{2}-(0[1-9]|1[0-2])$/) }).strict();
+export const payrollLinePatchSchema = z
+  .object({
+    included: z.boolean(),
+    days: z.number().int().min(0).max(999),
+    basic: basicSalary,
+    housing: qar,
+    food: qar,
+    transport: qar,
+    overtime: qar,
+    overtimeHours: z.number().min(0).max(744),
+    otherIncome: qar,
+    deductions: qar,
+    deductionCode: z.enum(["01", "02", "03", "04", "99"]).nullable(),
+    paymentType: z.enum(["Normal Payment", "Settlement Payment", "Partial Payment", "Delayed Payment"]).nullable(),
+    notes: z.string().trim().max(300).nullable(),
+  })
+  .strict();
+export const payrollApproveSchema = z.object({ fingerprint: z.string().min(1).max(100) }).strict();
+export const payrollListSchema = z.object({ items: z.array(z.object({ id: uuidSchema, month: z.string(), approved: z.boolean() })) });
+export const payrollSchema = z.object({
+  id: uuidSchema,
+  month: z.string(),
+  approved: z.boolean(),
+  canApprove: z.boolean(),
+  downloadsEnabled: z.boolean(),
+  total: z.number(),
+  fingerprint: z.string(),
+  lines: z.array(payrollLinePatchSchema.extend({ employeeId: uuidSchema, staffNo: z.string(), fullName: z.string(), accountMasked: z.string(), net: z.number() })),
+  missing: z.array(z.object({ employeeId: uuidSchema, staffNo: z.string(), fullName: z.string() })),
+  issues: z.array(z.object({ employeeId: uuidSchema.nullable(), level: z.enum(["error", "warning"]), code: z.string() })),
+  files: z.array(
+    z.object({
+      id: uuidSchema, fileName: z.string(), records: z.number(), total: z.number(), approvedBy: z.string(), approvedAt: z.string(),
+      downloadedAt: z.string().nullable(), withdrawnAt: z.string().nullable(),
+    }),
+  ),
 });

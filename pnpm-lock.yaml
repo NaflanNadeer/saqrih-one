@@ -41,6 +41,9 @@ importers:
       '@nestjs/platform-express':
         specifier: 11.2.12
         version: 11.2.12(@nestjs/common@11.2.12(reflect-metadata@0.2.2)(rxjs@7.8.1))(@nestjs/core@11.2.12)
+      '@saqrih/calculations':
+        specifier: workspace:*
+        version: link:../../packages/calculations
       '@saqrih/config':
         specifier: workspace:*
         version: link:../../packages/config
@@ -53,9 +56,15 @@ importers:
       '@saqrih/validation':
         specifier: workspace:*
         version: link:../../packages/validation
+      aws4fetch:
+        specifier: 1.0.20
+        version: 1.0.20
       jose:
         specifier: 5.9.6
         version: 5.9.6
+      nodemailer:
+        specifier: 10.6.3
+        version: 10.6.3
       pg:
         specifier: 8.13.1
         version: 8.13.1
@@ -1055,6 +1064,9 @@ packages:
   atomic-sleep@1.0.0:
     resolution: {integrity: sha512-kNOjDqAh7px0XWNI+4QbzoiR/nTkHAWNud2uvnJquD1/x5a7EQZMJT0AczqK0Qn67oY/TTQ1LbUKajZpp3I9tQ==}
     engines: {node: '>=8.0.0'}
+
+  aws4fetch@1.0.20:
+    resolution: {integrity: sha512-/djoAN709iY65ETD6LKCtyyEI04XIBP5xVvfmNxsEP0uJB5tyaGBztSryRr4HqMStr9R06PisQE7m9zDTXKu6g==}
 
   axe-core@4.14.1:
     resolution: {integrity: sha512-FHfa+lmNjQZfJz1q8wKqIDwC6DExcHt/pkjNQb09a3NPjCKg2rhu5qb2S4r76ASyFNNtuFooJpZe37OgudVGtQ==}
@@ -2069,6 +2081,10 @@ packages:
   node-releases@2.0.66:
     resolution: {integrity: sha512-uSMWN9/XtWzxaE0d9ZNHe00Hda6028AXH3WRjTsK71neiPCSeL5nGSD9MXTQX/6Qx0k7Op1AyyinmIUw9fBzrg==}
     engines: {node: '>=18'}
+
+  nodemailer@10.6.3:
+    resolution: {integrity: sha512-Dv3Q5hYfKOhVzrs6NeJDJm29wurE9pgoVLu7u/o7yvyRQxh1TFTVMPmBtgAZA7SS3SP2nC3RcwMf7vgxlyc21g==}
+    engines: {node: '>=20.0.0'}
 
   normalize-path@3.0.0:
     resolution: {integrity: sha512-6eZs5Ls3WtCisHWp9S2GUy8dqkpGi4BVSz3GaqiE6ezub0512ESztXUwUB6C6IKbQkY2Pnb/mD4WYojCRwcwLA==}
@@ -3724,6 +3740,8 @@ snapshots:
 
   atomic-sleep@1.0.0: {}
 
+  aws4fetch@1.0.20: {}
+
   axe-core@4.14.1: {}
 
   babel-jest@29.7.0(@babel/core@7.29.13):
@@ -4939,6 +4957,8 @@ snapshots:
   node-int64@0.4.0: {}
 
   node-releases@2.0.66: {}
+
+  nodemailer@10.6.3: {}
 
   normalize-path@3.0.0: {}
 

@@ -188,7 +188,23 @@ test("calendar lists expiries by day; members can be invited with roles that fit
   assert.ok(members.body.includes(">PRO officer</option>"), "role names are labels, not raw keys");
   const r = await post("/actions/members/invite", c, { email: "web.invite@sample.test", roleKey: "pro_officer", back: "/settings/members" });
   assert.equal(locationOf(r), "/settings/members?flash=saved");
-  assert.ok((await html("/settings/members", c)).body.includes("(invited, not joined yet)"));
+  const list = (await html("/settings/members", c)).body;
+  assert.ok(list.includes("web.invite@sample.test (invited, not joined yet)"));
+  const id = /Cancel invitation: web\.invite@sample\.test/.test(list) && /name="id" value="([^"]+)"(?=(?:(?!name="id")[\s\S])*Cancel invitation: web\.invite@)/.exec(list)[1];
+  assert.equal(locationOf(await post("/actions/members/resend", c, { id, back: "/settings/members" })), "/settings/members?error=recently_sent");
+  assert.equal(locationOf(await post("/actions/members/cancel", c, { id, back: "/settings/members" })), "/settings/members?flash=saved");
+  assert.ok(!(await html("/settings/members", c)).body.includes("web.invite@sample.test"));
+  // M9.4: remove a colleague's access, then restore it; change a role. Never offered for yourself.
+  const body = (await html("/settings/members", c)).body;
+  const me = userOf("A", "company_admin");
+  assert.ok(!body.includes(`Remove access: ${me.name}`));
+  const mid = /name="id" value="([^"]+)"(?:(?!name="id")[\s\S])*Remove access: /.exec(body)[1];
+  for (const [action, extra] of [["suspend", {}], ["restore", {}]]) {
+    assert.equal(locationOf(await post(`/actions/members/${action}`, c, { id: mid, ...extra, back: "/settings/members" })), "/settings/members?flash=saved");
+    assert.equal((await html("/settings/members", c)).body.includes("Restore access: "), action === "suspend");
+  }
+  const rid = /name="id" value="([^"]+)"(?:(?!name="id")[\s\S])*value="auditor" selected(?:(?!name="id")[\s\S])*Change role: /.exec(body)[1];
+  assert.equal(locationOf(await post("/actions/members/role", c, { id: rid, roleKey: "auditor", back: "/settings/members" })), "/settings/members?flash=saved");
 });
 
 test("accessibility: axe finds no violations on the main pages", async () => {
@@ -228,4 +244,39 @@ test("design tokens meet WCAG AA text contrast (4.5:1), sage only for large text
   assert.ok(ratio(token("forest"), token("lime")) >= 4.5, "forest on lime");
   assert.ok(ratio(token("sage-strong"), token("ground")) >= 4.5, "secondary and help text on the page background");
   assert.ok(ratio(token("sage"), "#ffffff") >= 3, "sage: icons and large text only");
+});
+
+test("payroll: HR enters salaries and a month, finance approves and downloads the WPS file, others see nothing", async () => {
+  const hr = await cookieFor("A", "hr_manager");
+  const finance = await cookieFor("A", "finance");
+  const created = await post("/actions/employees/create", hr, { staffNo: "A-PAY-1", fullName: "Payroll Person", status: "active", back: "/employees/new" });
+  const id = locationOf(created).match(/[0-9a-f-]{36}/)[0];
+  await post("/actions/documents/create", hr, { typeId: "0d0c0000-0000-7000-8000-000000000001", employeeId: id, number: "29912345678", back: `/employees/${id}` });
+  const salary = { id, basic: "4000", housing: "1000.50", food: "0", transport: "0", bank: "QNB", back: `/employees/${id}` };
+  assert.equal(locationOf(await post("/actions/payroll/pay", hr, salary)), `/employees/${id}?error=invalid_body`); // no account yet
+  assert.equal(locationOf(await post("/actions/payroll/pay", hr, { ...salary, account: "0012345678" })), `/employees/${id}?flash=saved`);
+  const person = (await html(`/employees/${id}`, hr)).body;
+  assert.ok(person.includes("5000.50") && person.includes("•••• 5678") && !person.includes("0012345678"));
+  assert.ok(!(await html(`/employees/${id}`, await cookieFor("A", "pro_officer"))).body.includes("5000.50"));
+
+  await post("/actions/payroll/employer", hr, { employerEid: "12345678", payerEid: "12345678", payerBank: "QNB", payerIban: "QA50QNBA000000000000000900100", back: "/payroll" });
+  const started = locationOf(await post("/actions/payroll/create", hr, { month: "2026-11", back: "/payroll" }));
+  const path = started.match(/^\/payroll\/[0-9a-f-]{36}/)[0];
+  const draft = (await html(`${path}?edit=${id}`, hr)).body;
+  assert.ok(draft.includes("not in this payroll"), "the seeded employees have no salary details");
+  const line = { id: path.slice(9), employeeId: id, included: "true", days: "30", basic: "4000", housing: "1000.50", food: "", transport: "", overtime: "", overtimeHours: "", otherIncome: "", deductions: "100", deductionCode: "", back: path };
+  await post("/actions/payroll/line", hr, line);
+  assert.ok((await html(path, finance)).body.includes("choose a reason for the deduction"));
+  await post("/actions/payroll/line", hr, { ...line, deductionCode: "04" });
+  const ready = (await html(path, finance)).body;
+  const fingerprint = ready.match(/name="fingerprint" value="([^"]+)"/)?.[1];
+  assert.ok(fingerprint, "finance is offered the approval");
+  assert.ok(!(await html(path, hr)).body.includes('name="fingerprint"'));
+  assert.equal(locationOf(await post("/actions/payroll/approve", finance, { id: path.slice(9), fingerprint, back: path })), `${path}?flash=saved`);
+  const file = await page(`/files${path}`, finance);
+  assert.match(file.headers.get("content-disposition"), /SIF_12345678_QNB_\d{8}_\d{4}\.csv/);
+  assert.match(await file.text(), /000001,29912345678,,Payroll Person,QNB,0012345678,M,30,4900\.50,/);
+  assert.equal((await page(`/files${path}`, hr)).status, 403);
+  assert.equal((await page(`/files${path}`, await cookieFor("B", "finance"))).status, 404);
+  assert.ok((await html(path, finance)).body.includes("downloaded"));
 });

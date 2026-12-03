@@ -33,12 +33,12 @@ describe("permissions", () => {
     expect((await http.get(`/orgs/${d}/members`).set("Authorization", `Bearer ${t}`)).status).toBe(403);
   });
 
-  test("admin invite: 201, duplicate 409, smuggled fields 400; no email sent", async () => {
+  test("admin invite: 201, duplicate 409, smuggled fields 400", async () => {
     const a = orgId(s, "A");
     const t = await token(user(s, "A", "company_admin").id, a);
     const ok = await http.post(`/orgs/${a}/members`).set("Authorization", `Bearer ${t}`).send({ email: "New.Hire@Sample.test", roleKey: "pro_officer" });
     expect(ok.status).toBe(201);
-    expect(ok.body).toMatchObject({ status: "invited", emailSent: false });
+    expect(ok.body).toMatchObject({ status: "invited" });
     const dup = await http.post(`/orgs/${a}/members`).set("Authorization", `Bearer ${t}`).send({ email: "new.hire@sample.test", roleKey: "pro_officer" });
     expect(dup.status).toBe(409);
     const smuggle = await http.post(`/orgs/${a}/members`).set("Authorization", `Bearer ${t}`).send({ email: "z@sample.test", roleKey: "hr_manager", orgId: orgId(s, "B") });

@@ -158,6 +158,7 @@ async function seed() {
          values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
         [e.id, e.orgId, e.staffNo, e.fullName, e.nationality, e.jobTitle, e.branchId, e.departmentId, e.joinedOn, e.leftOn, e.status, e.workEmail],
       );
+    for (const l of s.selfLinks) await c.query("update employee set user_id = $2 where id = $1", [l.employeeId, l.userId]);
     for (const d of s.documents) {
       await c.query(
         "insert into document(id, org_id, type_id, employee_id, expires_on) values ($1,$2,$3,$4, (now() at time zone 'Asia/Qatar')::date + $5::int)",

@@ -1,6 +1,7 @@
 import { headers } from "next/headers";
 import { DemoBanner, Flash, PostForm } from "@/components/ui";
 import { getT } from "@/i18n/server";
+import { mfaSetupEnabled, oidcEnabled } from "@/lib/oidc";
 import { config, devPersonas, devSignInAllowed, type Persona } from "@/lib/server";
 
 export default async function SignIn({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
@@ -17,8 +18,19 @@ export default async function SignIn({ searchParams }: { searchParams: Promise<R
       <main id="main" className="narrow">
         <h1>{t("signIn")}</h1>
         {q.expired ? <p role="status">{t("sessionExpired")}</p> : null}
+        {q.workspace ? <p role="status">{t("noWorkspace")}</p> : null}
+        {q.again ? <p role="status">{t("signInAgain")}</p> : null}
         <Flash t={t} error={q.error} />
-        {allowed ? (
+        {oidcEnabled && mfaSetupEnabled && q.error === "mfa_required" ? (
+          <p>
+            <a href="/auth/oidc/start?setup=mfa">{t("setUpMfa")}</a>
+          </p>
+        ) : null}
+        {oidcEnabled ? (
+          <p>
+            <a href="/auth/oidc/start">{t("signInProvider")}</a>
+          </p>
+        ) : allowed ? (
           <>
             <h2>{config.demo ? t("demoTourTitle") : t("devSignInTitle")}</h2>
             {config.demo ? (
@@ -26,6 +38,7 @@ export default async function SignIn({ searchParams }: { searchParams: Promise<R
                 <li>{t("demoTour1")}</li>
                 <li>{t("demoTour2")}</li>
                 <li>{t("demoTour3")}</li>
+                <li>{t("demoTour5")}</li>
                 <li>{t("demoTour4")}</li>
               </ol>
             ) : null}
@@ -51,8 +64,7 @@ export default async function SignIn({ searchParams }: { searchParams: Promise<R
             </PostForm>
           </>
         ) : (
-          // Real sign-in (OIDC) arrives with the identity provider decision, ADR-004.
-          <p>{t("devSignInHelp")}</p>
+          <p>{t("signInNotConfigured")}</p>
         )}
         <p>
           <a href="/tools">{t("freeTools")}</a>

@@ -59,7 +59,7 @@ test("rules: general and owner-approved rules are released, each approved rule c
       ["annual-leave", "owner-approved"],
       ["overtime", "owner-approved"],
       ["notice-period", "owner-approved"],
-      ["minimum-wage", "draft-pending-counsel"],
+      ["minimum-wage", "owner-approved"],
     ],
   );
 });
@@ -184,13 +184,20 @@ test("overtime (Arts. 74, 75): 125%, 150% night, 250% rest day on the basic hour
   assert.equal(errorOf(() => run("overtime", { basic: "2400", normalHours: "-1" })), "normalHours:number_format");
 });
 
-test("minimum wage (draft): 1,000 basic, 300 food and 500 housing unless provided; not before the law", () => {
+test("minimum wage (Law 17/2020, Decision 25/2020): 1,000 basic, 300 food and 500 accommodation unless provided; shortfall; not-fixed wages; dates", () => {
   assert.equal(run("minimum-wage", { basic: "1000", food: "300", housing: "500", asOf: "2026-01-01" }).headline.value, "Meets the minimum");
   assert.equal(run("minimum-wage", { basic: "1000", foodProvided: "on", housingProvided: "on", asOf: "2026-01-01" }).headline.value, "Meets the minimum");
-  const low = run("minimum-wage", { basic: "999.99", food: "300", housing: "500", asOf: "2026-01-01" });
-  assert.equal(low.headline.value, "Below the minimum");
-  assert.ok(low.figures[0]!.value.startsWith("✗"));
-  assert.equal(errorOf(() => run("minimum-wage", { basic: "1000", asOf: "2020-01-01" })), "asOf:before_rule");
+  const low = run("minimum-wage", { basic: "900", food: "250", housing: "500", asOf: "2026-01-01" });
+  assert.equal(low.headline.value, "Below the minimum by QAR 150.00 a month");
+  assert.equal(low.figures[0]!.value, "✗ QAR 900.00 (short QAR 100.00)");
+  assert.ok(low.warnings[0]!.includes("(Law Arts. 3, 4)"));
+  // Law Art. 4: a wage that is not fixed is topped up to the minimum.
+  const piece = run("minimum-wage", { basic: "820", notFixed: "on", foodProvided: "on", housingProvided: "on", asOf: "2026-01-01" });
+  assert.equal(piece.headline.value, "Below the minimum by QAR 180.00 a month");
+  assert.ok(piece.warnings[0]!.includes("pay the difference each month (Law Art. 4)"));
+  // Decision Art. 5: in force six months after publication; never before 27 February 2021, warned until May 2021.
+  assert.equal(errorOf(() => run("minimum-wage", { basic: "1000", asOf: "2021-02-26" })), "asOf:before_rule");
+  assert.match(run("minimum-wage", { basic: "1000", food: "300", housing: "500", asOf: "2021-03-01" }).warnings.join(), /six months after/);
 });
 
 test("summary text: inputs, result, steps, assumptions, the draft notice and 'not an official determination'", () => {

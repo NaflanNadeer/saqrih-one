@@ -4,6 +4,8 @@ import {
   clientEmployeeSchema,
   documentPageSchema,
   errorResponseSchema,
+  platformInviteAdminSchema,
+  platformOrgCreateSchema,
   platformOrgSchema,
   platformOrgsQuerySchema,
   platformVerifySchema,
@@ -80,13 +82,64 @@ export class PlatformController {
     const rows = await this.db.run(t, async (c) => {
       await assertPlatform(c);
       return (
-        await c.query<{ id: string; kind: "company" | "agency"; legal_name: string; cr_no: string | null; verified_at: Date | null; created_at: Date }>(
+        await c.query<{ id: string; kind: "company" | "agency"; legal_name: string; cr_no: string | null; verified_at: Date | null; created_at: Date; joined: boolean }>(
           "select * from app_platform_orgs($1)",
           [q.verified === undefined ? null : q.verified === "true"],
         )
       ).rows;
     });
-    return { items: rows.map((o) => ({ id: o.id, kind: o.kind, legalName: o.legal_name, crNo: o.cr_no, verified: o.verified_at !== null, createdAt: o.created_at.toISOString() })) };
+    return { items: rows.map((o) => ({ id: o.id, kind: o.kind, legalName: o.legal_name, crNo: o.cr_no, verified: o.verified_at !== null, createdAt: o.created_at.toISOString(), joined: o.joined })) };
+  }
+
+  @Post("orgs")
+  @HttpCode(201)
+  @RequirePermission("platform.org.verify")
+  @ApiDoc({
+    tag: "platform-admin",
+    summary: "Create a customer organisation (unverified) and invite its first admin by email",
+    body: platformOrgCreateSchema,
+    responses: { 201: { description: "Created", schema: z.object({ id: z.string().uuid() }) }, 404: err("Not the platform workspace"), 409: err("cr_in_use") },
+  })
+  async create(@Req() req: AppRequest, @Body() body: unknown) {
+    const t = requireTenant(req);
+    const b = parseInput(platformOrgCreateSchema, body);
+    const id = uuidv7();
+    await this.db.run(t, async (c) => {
+      await assertPlatform(c);
+      const r = (await c.query<{ r: string }>("select app_platform_create_org($1, $2, $3, $4, $5, $6) as r", [id, b.kind, b.legalName, b.crNo, uuidv7(), b.adminEmail])).rows[0]!.r;
+      if (r !== "queued") throw new ConflictException({ error: r });
+    });
+    await this.recordBoth(t, id, "platform.org_create");
+    return { id };
+  }
+
+  @Post("orgs/:targetId/invite-admin")
+  @HttpCode(204)
+  @RequirePermission("platform.org.verify")
+  @ApiDoc({
+    tag: "platform-admin",
+    summary: "Invite an organisation's first admin again, or correct the address. Refused once anyone has joined",
+    body: platformInviteAdminSchema,
+    responses: { 204: { description: "Queued" }, 404: err("Not found"), 409: err("already_joined or recently_sent") },
+  })
+  async inviteAdmin(@Req() req: AppRequest, @Param("targetId") targetId: string, @Body() body: unknown) {
+    const t = requireTenant(req);
+    const id = pathId(targetId);
+    const b = parseInput(platformInviteAdminSchema, body);
+    await this.db.run(t, async (c) => {
+      await assertPlatform(c);
+      const r = (await c.query<{ r: string }>("select app_platform_invite_admin($1, $2, $3) as r", [id, uuidv7(), b.adminEmail])).rows[0]!.r;
+      if (r === "not_found") throw new NotFoundException({ error: r });
+      if (r !== "queued") throw new ConflictException({ error: r });
+    });
+    await this.recordBoth(t, id, "platform.org_invite_admin");
+  }
+
+  /** In Saqrih's audit log and the customer's own. */
+  private async recordBoth(t: ReturnType<typeof requireTenant>, id: string, action: string) {
+    for (const orgId of [t.orgId, id]) {
+      await this.audit.record({ actorUserId: t.userId, orgId, action, resourceType: "organisation", resourceId: id, outcome: "allowed", requestId: t.requestId });
+    }
   }
 
   @Post("orgs/:targetId/verify")
@@ -107,9 +160,7 @@ export class PlatformController {
       const ok = (await c.query<{ ok: boolean }>("select app_platform_set_verified($1, $2) as ok", [id, verified])).rows[0]?.ok;
       if (!ok) throw new NotFoundException({ error: "not_found" });
     });
-    for (const orgId of [t.orgId, id]) {
-      await this.audit.record({ actorUserId: t.userId, orgId, action: verified ? "platform.org_verify" : "platform.org_unverify", resourceType: "organisation", resourceId: id, outcome: "allowed", requestId: t.requestId });
-    }
+    await this.recordBoth(t, id, verified ? "platform.org_verify" : "platform.org_unverify");
     return { id, verified };
   }
 }

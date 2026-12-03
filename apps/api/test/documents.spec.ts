@@ -1,6 +1,6 @@
 import type { INestApplication } from "@nestjs/common";
 import { FieldCrypto } from "../src/platform/crypto";
-import { OWNER_URL, TEST_MASTER_KEY, loadSeed, orgId, startApp, tokenFor, withDb, type Seed } from "./helpers";
+import { inDays, qToday, OWNER_URL, TEST_MASTER_KEY, loadSeed, orgId, startApp, tokenFor, withDb, type Seed } from "./helpers";
 
 let app: INestApplication;
 let http: Awaited<ReturnType<typeof startApp>>["http"];
@@ -17,8 +17,6 @@ beforeAll(async () => {
 afterAll(() => app.close());
 
 const bearer = (t: string) => ({ Authorization: `Bearer ${t}` });
-const qToday = () => new Date(Date.now() + 3 * 3_600_000).toISOString().slice(0, 10);
-const inDays = (n: number) => new Date(Date.parse(`${qToday()}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 const emp = (org: string, i = 0) => s.employees.filter((e) => e.orgKey === org)[i]!;
 const auditCount = (org: string, action: string) =>
   withDb(OWNER_URL, async (c) => (await c.query("select count(*)::int as n from audit_event where org_id = $1 and action = $2", [org, action])).rows[0].n as number);

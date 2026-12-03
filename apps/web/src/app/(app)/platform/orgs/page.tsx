@@ -1,8 +1,8 @@
-import { Denied, Flash, PostForm } from "@/components/ui";
+import { Denied, Flash, PostForm, Row } from "@/components/ui";
 import { getT } from "@/i18n/server";
 import { api, load, requireWorkspace } from "@/lib/server";
 
-interface Org { id: string; kind: string; legalName: string; crNo: string | null; verified: boolean }
+interface Org { id: string; kind: string; legalName: string; crNo: string | null; verified: boolean; joined: boolean }
 
 export default async function PlatformOrgs({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const { base } = await requireWorkspace();
@@ -41,11 +41,46 @@ export default async function PlatformOrgs({ searchParams }: { searchParams: Pro
                   <input type="hidden" name="verified" value={o.verified ? "false" : "true"} />
                   <button className={o.verified ? "danger" : ""}>{o.verified ? t("unverify") : t("verify")}</button>
                 </PostForm>
+                {o.joined ? null : (
+                  <PostForm action="/actions/platform/inviteAdmin" back="/platform/orgs">
+                    <input type="hidden" name="id" value={o.id} />
+                    <label>
+                      {t("firstAdminEmail")}
+                      <input type="email" name="adminEmail" required maxLength={254} />
+                    </label>
+                    <button className="secondary">{t("inviteFirstAdmin")}</button>
+                  </PostForm>
+                )}
               </td>
             </tr>
           ))}
         </tbody>
       </table>
+      <h2>{t("newOrganisation")}</h2>
+      <PostForm action="/actions/platform/create" back="/platform/orgs">
+        <Row>
+          <label>
+            {t("name")}
+            <input name="legalName" required maxLength={200} />
+          </label>
+          <label>
+            {t("type")}
+            <select name="kind">
+              <option value="company">{t("kindCompany")}</option>
+              <option value="agency">{t("kindAgency")}</option>
+            </select>
+          </label>
+          <label>
+            CR
+            <input name="crNo" required pattern="[A-Za-z0-9\/\-]{1,30}" />
+          </label>
+          <label>
+            {t("firstAdminEmail")}
+            <input type="email" name="adminEmail" required maxLength={254} />
+          </label>
+          <button>{t("createOrganisation")}</button>
+        </Row>
+      </PostForm>
     </>
   );
 }

@@ -10,9 +10,12 @@ export abstract class BlobStore {
   abstract put(key: string, data: Buffer): Promise<void>;
   abstract get(key: string): Promise<Buffer>;
   abstract delete(key: string): Promise<void>;
+  /** Called once at startup. Throws when stored files could be read by strangers. */
+  async verifyPrivate(): Promise<void> {}
 }
 
-const KEY_PATTERN = /^org\/[0-9a-f-]{36}\/att\/[0-9a-f-]{36}$/;
+/** Keys are made by the server only: no file names, no dots, nothing to traverse. */
+export const STORAGE_KEY_PATTERN = /^org\/[0-9a-f-]{36}\/att\/[0-9a-f-]{36}$/;
 
 /** DEVELOPMENT ONLY: files in a private local directory. Refused in production by config (ADR-006). */
 export class LocalBlobStore extends BlobStore {
@@ -25,7 +28,7 @@ export class LocalBlobStore extends BlobStore {
   }
 
   private path(key: string): string {
-    if (!KEY_PATTERN.test(key)) throw new Error("invalid storage key");
+    if (!STORAGE_KEY_PATTERN.test(key)) throw new Error("invalid storage key");
     const p = resolve(join(this.root, ...key.split("/")));
     if (!p.startsWith(this.root + sep)) throw new Error("storage key escapes the storage root");
     return p;
@@ -65,7 +68,7 @@ export const EICAR = ["X5O!P%@AP[4\\PZX54(P^)7CC)7}$", "EICAR-STANDARD-", "ANTIV
 
 /**
  * DEVELOPMENT ONLY. Detects the EICAR test string and nothing else: it exists so the quarantine and
- * release paths can be tested end to end. Refused in production by config; ClamAV replaces it (ADR-006).
+ * release paths can be tested end to end. Refused in production by config; ClamAV replaces it (ADR-020).
  */
 export class DevEicarScanner extends MalwareScanner {
   readonly name = "dev-eicar";
@@ -75,13 +78,18 @@ export class DevEicarScanner extends MalwareScanner {
 }
 
 // ---------------------------------------------------------------------------
-// Email. A message counts as delivered only when a provider confirms it (not implemented in M3).
+// Email. "accepted" means the mail system took the message, not that it was delivered.
 // ---------------------------------------------------------------------------
 export interface EmailMessage {
+  /** Stable across retries: becomes the Message-ID. */
+  id?: string;
   to: string;
   subject: string;
   text: string;
 }
+
+/** The mail system refused this recipient or message for good: retrying cannot help. */
+export class EmailRejected extends Error {}
 
 export abstract class EmailProvider {
   abstract readonly name: string;

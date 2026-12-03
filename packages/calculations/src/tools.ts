@@ -276,13 +276,14 @@ const overtime: Tool = {
 const minimumWage: Tool = {
   id: "minimum-wage",
   rule: MINIMUM_WAGE_RULE,
-  summary: "Check a wage against Qatar's minimum wage.",
+  summary: "Check a wage against Qatar's minimum wage, for workers and domestic workers.",
   fields: [
-    { name: "basic", kind: "money", label: L("Basic monthly wage (QAR)", "الراتب الأساسي الشهري (ريال)"), required: true },
+    { name: "basic", kind: "money", label: L("Basic monthly wage (QAR)", "الراتب الأساسي الشهري (ريال)"), required: true, help: "If the wage is not fixed, the average monthly earnings." },
+    { name: "notFixed", kind: "checkbox", label: L("The wage is not fixed (piece rate, commission)", "الأجر غير ثابت (بالقطعة أو العمولة)") },
     { name: "foodProvided", kind: "checkbox", label: L("The employer provides food", "صاحب العمل يوفر الطعام") },
     { name: "food", kind: "money", label: L("Food allowance (QAR a month)", "بدل الطعام (ريال شهرياً)") },
-    { name: "housingProvided", kind: "checkbox", label: L("The employer provides housing", "صاحب العمل يوفر السكن") },
-    { name: "housing", kind: "money", label: L("Housing allowance (QAR a month)", "بدل السكن (ريال شهرياً)") },
+    { name: "housingProvided", kind: "checkbox", label: L("The employer provides adequate accommodation", "صاحب العمل يوفر سكناً ملائماً") },
+    { name: "housing", kind: "money", label: L("Accommodation allowance (QAR a month)", "بدل السكن (ريال شهرياً)") },
     { name: "asOf", kind: "date", label: L("As of", "حتى تاريخ"), default: "today" },
   ],
   run(v) {
@@ -293,6 +294,7 @@ const minimumWage: Tool = {
       housing: money(v, fieldsOf(this, "housing")),
       foodProvided: checked(v, fieldsOf(this, "foodProvided")),
       housingProvided: checked(v, fieldsOf(this, "housingProvided")),
+      notFixed: checked(v, fieldsOf(this, "notFixed")),
     });
   },
 };
@@ -370,7 +372,7 @@ const finalSettlement: Tool = {
   },
 };
 
-/** In display order: general tools, then the owner-approved labour tools, then drafts. */
+/** In display order: general tools, then the owner-approved labour tools (then any drafts). */
 export const TOOLS: readonly Tool[] = [serviceDuration, wageRates, renewal, gratuity, finalSettlement, annualLeave, overtime, noticePeriod, minimumWage];
 
 export function findTool(id: string): Tool | undefined {

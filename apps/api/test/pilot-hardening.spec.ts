@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { INestApplication } from "@nestjs/common";
 import { runJobs } from "../src/worker/runner";
-import { APP_URL, OWNER_URL, loadSeed, orgId, startApp, testWorkerDeps, token, tokenFor, user, withDb, type Seed } from "./helpers";
+import { inDays, qToday, APP_URL, OWNER_URL, loadSeed, orgId, startApp, testWorkerDeps, token, tokenFor, user, withDb, type Seed } from "./helpers";
 
 // M5 pilot hardening: required documents and reports, calendar, case-event notifications, platform
 // verification, break-glass support access, and the encrypted backup/restore drill.
@@ -26,8 +26,6 @@ afterAll(async () => {
 });
 
 const bearer = (t: string) => ({ Authorization: `Bearer ${t}` });
-const qToday = () => new Date(Date.now() + 3 * 3_600_000).toISOString().slice(0, 10);
-const inDays = (n: number) => new Date(Date.parse(`${qToday()}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 const db = <T>(sql: string, p: unknown[] = []) => withDb(OWNER_URL, async (c) => (await c.query(sql, p)).rows as T[]);
 const QID = "0d0c0000-0000-7000-8000-000000000001";
 const PASSPORT = "0d0c0000-0000-7000-8000-000000000002";
@@ -187,7 +185,7 @@ describe("platform verification", () => {
     const r = await http.get(`/orgs/${P}/platform/orgs?verified=true`).set(bearer(tP));
     expect(r.status).toBe(200);
     expect(r.body.items.map((o: { id: string }) => o.id)).toEqual(expect.arrayContaining([A, B, D]));
-    expect(Object.keys(r.body.items[0]).sort()).toEqual(["crNo", "createdAt", "id", "kind", "legalName", "verified"]);
+    expect(Object.keys(r.body.items[0]).sort()).toEqual(["crNo", "createdAt", "id", "joined", "kind", "legalName", "verified"]);
     expect((await http.get(`/orgs/${A}/platform/orgs`).set(bearer(await tokenFor(s, "A", "company_admin")))).status).toBe(403);
     expect((await http.get(`/orgs/${P}/platform/orgs`).set(bearer(await tokenFor(s, "A", "company_admin")))).status).toBe(404);
     expect((await http.get(`/orgs/${P}/platform/orgs`).set(bearer(await token(staff(1).id, P)))).status).toBe(403); // support staff

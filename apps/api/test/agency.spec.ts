@@ -1,5 +1,5 @@
 import type { INestApplication } from "@nestjs/common";
-import { APP_URL, OWNER_URL, loadSeed, orgId, startApp, token, tokenFor, user, withDb, type Seed } from "./helpers";
+import { inDays, APP_URL, OWNER_URL, loadSeed, orgId, startApp, token, tokenFor, user, withDb, type Seed } from "./helpers";
 
 // M4: agency delegation and renewal cases. Seed: agency D has an active delegation from A (renewals,
 // documents), an active one from B (renewals only) and a revoked one from C. The tests below grant C
@@ -17,8 +17,6 @@ beforeAll(async () => {
 afterAll(() => app.close());
 
 const bearer = (t: string) => ({ Authorization: `Bearer ${t}` });
-const qToday = () => new Date(Date.now() + 3 * 3_600_000).toISOString().slice(0, 10);
-const inDays = (n: number) => new Date(Date.parse(`${qToday()}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 const db = <T>(sql: string, p: unknown[] = []) => withDb(OWNER_URL, async (c) => (await c.query(sql, p)).rows as T[]);
 const officer = () => user(s, "D", "agency_officer", 1); // not the multi-workspace user
 const tOfficer = () => token(officer().id, D);

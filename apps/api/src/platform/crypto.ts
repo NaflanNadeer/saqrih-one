@@ -9,7 +9,7 @@ import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes, ti
  * Ciphertext layout: [version 0x01][12-byte IV][16-byte GCM tag][ciphertext]. The caller supplies
  * associated data (the row id or storage key), so a ciphertext moved to another row fails to decrypt.
  */
-export type KeyPurpose = "doc-number" | "doc-number-index" | "attachment" | "download-link";
+export type KeyPurpose = "doc-number" | "doc-number-index" | "attachment" | "download-link" | "payroll";
 
 const VERSION = 0x01;
 

@@ -1,6 +1,6 @@
 /**
  * Qatar labour-law calculators: annual leave, overtime, notice period, final settlement (owner-approved,
- * M7.2) and minimum wage (still a draft).
+ * M7.2) and the minimum wage check (owner-approved, M7.3).
  *
  * The owner waived counsel review (ADR-017). The approved rules were checked on 2026-11-29 against the
  * texts in docs/sources (see its README): the English translation of Labour Law No. 14 of 2004 as
@@ -10,7 +10,7 @@
  */
 import { calculateGratuity } from "./gratuity";
 import { type RuleMeta, type ToolResult, InputError, addDays, daysBetween, isoDay, num, qar, roundQar, toIso } from "./rules";
-import { decree18, lawEn, ownerApproved as approved } from "./sources";
+import { decree18, lawEn, minWageDecision, minWageLaw, ownerApproved as approved } from "./sources";
 
 const LABOUR_LAW = "Labour Law No. 14 of 2004 (private sector), as amended";
 const NOT_COVERED =
@@ -292,52 +292,71 @@ export function runFinalSettlement(input: {
   };
 }
 
+
 // ---------------------------------------------------------------------------------------------------
-// Minimum wage (Law No. 17 of 2020) — STILL A DRAFT: its texts were not provided, so it is not checked.
+// Minimum wage (Law No. 17 of 2020; Ministerial Decision No. 25 of 2020), owner-approved M7.3.
 
 export const MINIMUM_WAGE_RULE: RuleMeta = {
   code: "QA.MINIMUM_WAGE",
-  version: "0.1.0-draft",
-  status: "draft-pending-counsel",
+  version: "1.0.0",
+  ...approved,
   title: "Minimum wage check",
-  framework: "Law No. 17 of 2020 on the minimum wage, and its implementing decision",
-  effectiveFrom: "2021-03-20",
+  framework: "Law No. 17 of 2020 on the minimum wage for workers and domestic workers, and Ministerial Decision No. 25 of 2020",
+  // Decision Art. 5: in force six months after its Official Gazette publication. The publication date is
+  // not in the text; the decision was adopted on 26 August 2020, so 27 February 2021 is the earliest
+  // possible day. Dates up to April 2021 carry a warning.
+  effectiveFrom: "2021-02-27",
   effectiveTo: null,
-  sources: [
-    { title: "Law No. 17 of 2020 determining the minimum wage for workers and domestic workers", kind: "primary" },
-    { title: "Ministerial Decision No. 25 of 2020 determining the minimum wage", kind: "primary" },
-  ],
+  sources: [minWageLaw, minWageDecision],
   assumptions: [
-    "Minimum basic wage QAR 1,000 a month.",
-    "Unless the employer provides food, a food allowance of at least QAR 300 a month.",
-    "Unless the employer provides housing, a housing allowance of at least QAR 500 a month.",
+    "Decision Art. 2: the minimum basic wage is QAR 1,000 a month.",
+    "Decision Art. 2: whenever the employer does not provide adequate accommodation, an accommodation allowance of at least QAR 500 a month; whenever it does not provide food, a food allowance of at least QAR 300 a month.",
+    "Law Art. 1: it applies to workers and to domestic workers (drivers, nannies, cooks, gardeners and the like).",
+    "Law Art. 3: an agreement to pay less is invalid. Law Art. 4: the employer must raise lower wages to the minimum.",
+    "Law Art. 4: where the wage is not fixed and monthly earnings are below the minimum, the employer pays the difference.",
+    "Decision Art. 1: the minimum is for regular working hours under the Labour Law or Law No. 15 of 2017.",
   ],
-  limitations: ["Checks the amounts only; it does not check how or when wages are paid (WPS).", "Not for dates before the law took effect."],
-  openQuestions: [
-    "Check the amounts, conditions and effective date against Law No. 17 of 2020 and Decision No. 25 of 2020 (not yet provided).",
-    "Coverage of domestic workers, and part-time or part-month work.",
+  limitations: [
+    "Law Art. 2: the minimum is reviewed at least once a year. This checks the amounts in Decision No. 25 of 2020; a later decision may have changed them.",
+    "For regular working hours only; part-time or part-month work is not covered by the texts checked.",
+    "Checks the amounts only, not how or when wages are paid (WPS).",
   ],
 };
 
-export function runMinimumWage(input: { asOf: string; basic: number; food: number; housing: number; foodProvided: boolean; housingProvided: boolean }): ToolResult {
+export function runMinimumWage(input: {
+  asOf: string;
+  basic: number;
+  food: number;
+  housing: number;
+  foodProvided: boolean;
+  housingProvided: boolean;
+  notFixed: boolean;
+}): ToolResult {
   isoDay(input.asOf, "asOf");
-  if (MINIMUM_WAGE_RULE.effectiveFrom && input.asOf < MINIMUM_WAGE_RULE.effectiveFrom) throw new InputError("asOf", "before_rule");
+  if (input.asOf < MINIMUM_WAGE_RULE.effectiveFrom!) throw new InputError("asOf", "before_rule");
   for (const f of ["basic", "food", "housing"] as const) if (!(input[f] >= 0)) throw new InputError(f, "must_not_be_negative");
-  const checks = [
-    { label: "Basic wage ≥ QAR 1,000", ok: input.basic >= 1000, value: qar(input.basic) },
-    input.foodProvided
-      ? { label: "Food", ok: true, value: "provided by the employer" }
-      : { label: "Food allowance ≥ QAR 300", ok: input.food >= 300, value: qar(input.food) },
-    input.housingProvided
-      ? { label: "Housing", ok: true, value: "provided by the employer" }
-      : { label: "Housing allowance ≥ QAR 500", ok: input.housing >= 500, value: qar(input.housing) },
+  const rows = [
+    { label: input.notFixed ? "Monthly earnings ≥ QAR 1,000" : "Basic wage ≥ QAR 1,000", need: 1000, have: input.basic, provided: false },
+    { label: "Food allowance ≥ QAR 300", need: 300, have: input.food, provided: input.foodProvided },
+    { label: "Accommodation allowance ≥ QAR 500", need: 500, have: input.housing, provided: input.housingProvided },
   ];
-  const ok = checks.every((c) => c.ok);
+  const short = rows.map((r) => (r.provided ? 0 : Math.max(0, r.need - r.have)));
+  const total = short.reduce((a, b) => a + b, 0);
+  const warnings: string[] = [];
+  if (total > 0) warnings.push(input.notFixed ? "Below the minimum: the employer must pay the difference each month (Law Art. 4)." : "Below the minimum: the employer must raise the wage (Law Arts. 3, 4).");
+  if (input.asOf < "2021-05-01") warnings.push("The decision came into force six months after its Official Gazette publication; check that date for early 2021.");
   return {
     rule: MINIMUM_WAGE_RULE,
-    headline: { label: "Result", value: ok ? "Meets the minimum" : "Below the minimum" },
-    figures: checks.map((c) => ({ label: c.label, value: `${c.ok ? "✓" : "✗"} ${c.value}` })),
-    steps: [{ label: "Rule in force on", value: input.asOf }, ...checks.map((c) => ({ label: c.label, value: c.ok ? "met" : "not met" }))],
-    warnings: ok ? [] : ["At least one amount is below the minimum."],
+    headline: { label: "Result", value: total === 0 ? "Meets the minimum" : `Below the minimum by ${qar(total)} a month` },
+    figures: rows.map((r, i) => ({
+      label: r.provided ? r.label.replace(/ allowance.*/, ": provided by the employer") : r.label,
+      value: r.provided ? "✓ provided" : `${short[i] === 0 ? "✓" : "✗"} ${qar(r.have)}${short[i] ? ` (short ${qar(short[i]!)})` : ""}`,
+    })),
+    steps: [
+      { label: "Rule in force on", value: input.asOf },
+      ...rows.map((r, i) => ({ label: r.label, value: r.provided ? "provided in kind" : short[i] ? `short by ${qar(short[i]!)}` : "met" })),
+      { label: "Total shortfall a month", value: qar(total) },
+    ],
+    warnings,
   };
 }

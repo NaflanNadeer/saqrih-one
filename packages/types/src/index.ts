@@ -34,6 +34,14 @@ export const PERMISSIONS = [
   "support.approve",
   "platform.org.verify",
   "support.request",
+  // M8: employee self-service. Only the employee_self role has these; its member sees their own record only
+  // (database RESTRICTIVE policies, migration 0010).
+  "self.read",
+  "self.renewal.submit",
+  // M11: salaries and the WPS file. Whoever enters a payroll cannot approve it.
+  "payroll.read",
+  "payroll.write",
+  "payroll.approve",
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -44,6 +52,9 @@ const EMPLOYEE_ADMIN = ["employee.read", "employee.write", "employee.import", "e
 const DOCUMENT_ADMIN = ["document.read", "document.write", "document.number.read", "document.file.read"] as const;
 const CASE_FULL = ["case.read", "case.write", "case.approve"] as const;
 
+/** Roles that always need two-step verification (the same list as app_sign_in, migration 0013). */
+export const MFA_ROLES: readonly string[] = ["company_admin", "agency_owner", "platform_admin"];
+
 /**
  * Built-in role keys seeded with org_id NULL; orgs may add custom roles later (narrower only).
  * Follows the plan's MVP permission matrix. Agency roles get no employee access here: agency access to
@@ -53,14 +64,14 @@ export const BUILT_IN_ROLES = {
   // Only the customer's admin can let Saqrih support in (break-glass approval).
   company_admin: [
     "org.read", "member.read", "member.invite", "audit.read", ...EMPLOYEE_ADMIN, ...DOCUMENT_ADMIN, "delegation.manage", ...CASE_FULL,
-    "report.read", "compliance.manage", "support.approve",
+    "report.read", "compliance.manage", "support.approve", "payroll.read", "payroll.write", "payroll.approve",
   ],
-  hr_manager: ["org.read", "member.read", ...EMPLOYEE_ADMIN, ...DOCUMENT_ADMIN, ...CASE_FULL, "report.read", "compliance.manage"],
+  hr_manager: ["org.read", "member.read", ...EMPLOYEE_ADMIN, ...DOCUMENT_ADMIN, ...CASE_FULL, "report.read", "compliance.manage", "payroll.read", "payroll.write"],
   // Plan matrix: PRO officers edit employee documents and view images; finance and auditors see
   // expiry information but never document numbers or images.
   pro_officer: ["org.read", "member.read", "employee.read", ...DOCUMENT_ADMIN, "case.read", "case.write", "report.read"],
   // Plan matrix: finance approves quotes; auditors read cases; all of them export reports.
-  finance: ["org.read", "employee.read", "employee.export", "document.read", "case.read", "case.approve", "report.read"],
+  finance: ["org.read", "employee.read", "employee.export", "document.read", "case.read", "case.approve", "report.read", "payroll.read", "payroll.approve"],
   auditor: ["org.read", "member.read", "audit.read", "employee.read", "employee.export", "document.read", "case.read", "report.read"],
   // Agency roles reach client data only through an active delegation, and only within its scopes.
   agency_owner: ["org.read", "member.read", "member.invite", "audit.read", "client.read", "case.read", "case.write"],
@@ -68,6 +79,10 @@ export const BUILT_IN_ROLES = {
   // Saqrih platform staff. No customer data except through an approved, expiring, read-only break-glass grant.
   platform_admin: ["org.read", "member.read", "member.invite", "audit.read", "platform.org.verify", "support.request"],
   platform_support: ["org.read", "support.request"],
+  // A worker using self-service: their own employee record and documents, and reporting renewals. Granted by
+  // HR per employee (POST /orgs/:orgId/employees/:id/self-service), never through the general member invite.
+  // org.read: the organisation's name and their own notifications; no employee or document data.
+  employee_self: ["org.read", "self.read", "self.renewal.submit"],
 } as const satisfies Record<string, readonly Permission[]>;
 
 /** Which organisation kinds each built-in role may be granted in. Invites outside this are refused. */
@@ -81,6 +96,7 @@ export const ROLE_ORG_KINDS: Record<BuiltInRoleKey, readonly OrgKind[]> = {
   agency_officer: ["agency"],
   platform_admin: ["platform"],
   platform_support: ["platform"],
+  employee_self: ["company"],
 };
 
 export const EMPLOYEE_STATUSES = ["active", "inactive", "left"] as const;

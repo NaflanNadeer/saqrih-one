@@ -1,0 +1,19 @@
+# Local development only: everything listens on this computer, with published passwords. No real emails are sent.
+# Start: docker compose -f infra/local-services/docker-compose.yml up -d
+services:
+  mailpit:
+    image: axllent/mailpit:v1.34.1
+    ports: ["127.0.0.1:1025:1025", "127.0.0.1:8025:8025"] # SMTP, and the inbox at http://127.0.0.1:8025
+  storage:
+    image: chrislusf/seaweedfs:4.56
+    command: server -dir=/data -s3 -s3.config=/etc/s3.json
+    ports: ["127.0.0.1:8333:8333"]
+    volumes: ["./s3.json:/etc/s3.json:ro", "files:/data"]
+  clamav:
+    image: clamav/clamav:1.5.5
+    ports: ["127.0.0.1:3310:3310"]
+    environment: { CLAMD_CONF_StreamMaxLength: 12M, CLAMD_CONF_AlertExceedsMax: "yes" }
+    volumes: ["signatures:/var/lib/clamav"]
+volumes:
+  files:
+  signatures:

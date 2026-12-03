@@ -30,3 +30,24 @@ export const decree18: RuleSource = {
 
 /** The fields every owner-approved rule shares. */
 export const ownerApproved = { status: "owner-approved" as const, approvedBy: APPROVED_BY, approvedOn: CHECKED_ON, openQuestions: [] as string[] };
+
+const MIN_WAGE_LAW_URL = "https://www.mol.gov.qa/admin/LawsDocuments/Law%20No.%20(17)%20of%202020%20on%20the%20Determination%20of%20the%20Minimum%20Wage%20for%20Workers%20and%20Domestic%20Workers.pdf";
+const MIN_WAGE_DECISION_URL = "https://www.mol.gov.qa/admin/LawsDocuments/Decision%20of%20the%20Minister%20of%20Administrative%20Development,%20Labor%20and%20Social%20Affairs%20No.%20(25)%20of%202020%20on%20Determining%20the%20Minimum%20Wage%20for%20Workers%20and%20Domestic%20Workers.pdf";
+
+/** Law No. 17 of 2020 (unofficial English translation), checked in M7.3. */
+export const minWageLaw: RuleSource = {
+  title: "Law No. 17 of 2020 determining the national minimum wage for workers and domestic workers, Arts. 1–4 (unofficial English translation; issued 30 August 2020)",
+  url: MIN_WAGE_LAW_URL,
+  kind: "primary",
+  checkedOn: CHECKED_ON,
+  copy: "docs/sources/Law No. (17) of 2020.pdf",
+};
+
+/** Ministerial Decision No. 25 of 2020 (unofficial English translation), checked in M7.3. */
+export const minWageDecision: RuleSource = {
+  title: "Ministerial Decision No. 25 of 2020 setting the minimum wage, Arts. 1, 2, 5 (unofficial English translation)",
+  url: MIN_WAGE_DECISION_URL,
+  kind: "primary",
+  checkedOn: CHECKED_ON,
+  copy: "docs/sources/Ministerial Decision No. 25 of 2020.pdf",
+};

@@ -1,0 +1,1 @@
+{ "identities": [{ "name": "saqrih", "credentials": [{ "accessKey": "local-key", "secretKey": "local-secret" }], "actions": ["Admin", "Read", "Write", "List"] }] }

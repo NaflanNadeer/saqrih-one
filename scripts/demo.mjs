@@ -4,8 +4,8 @@
 //   pnpm demo              build if needed, create the demo database on first run, start everything
 //   pnpm demo --reset      start again from fresh synthetic data
 //   pnpm demo --no-build   skip the build (use what is already built)
-//   pnpm demo --draft-tools  also show calculators whose rules are still DRAFTS (now only the minimum-wage
-//                          check) under a "not legal advice" banner; off by default until checked against the law
+//   pnpm demo --draft-tools  also show calculators whose rules are still DRAFTS (none at present) under a
+//                          "not legal advice" banner; drafts are off by default until checked against the law
 //
 // It uses its own database (saqrih_demo) and storage folder, so it never touches saqrih_dev or the test
 // databases. Everything listens on 127.0.0.1 only. Development providers only: files are stored
@@ -149,7 +149,7 @@ console.log(`
   Saqrih One demo is running (synthetic data, this computer only).
 
     Open  ${WEB_URL}   and choose a persona from the suggested tour.
-    Free tools (no sign-in): ${WEB_URL}/tools${args.has("--draft-tools") ? "  (draft calculators shown, marked as drafts)" : "  (add --draft-tools to preview the draft minimum-wage check)"}
+    Free tools (no sign-in): ${WEB_URL}/tools${args.has("--draft-tools") ? "  (draft calculators shown, marked as drafts)" : "  (all nine tools are released)"}
 
   Logs: ${logs}
   Press Ctrl+C to stop. Your demo data is kept; \`pnpm demo --reset\` starts fresh.

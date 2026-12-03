@@ -93,3 +93,5 @@ th { font-size: 13px; text-transform: uppercase; letter-spacing: 0.04em; color: 
 .demo-banner { margin: 0; padding: var(--space) calc(var(--space) * 2); background: var(--lime); color: var(--forest); font-weight: 600; text-align: center; border-block-end: 1px solid var(--forest); }
 .help { color: var(--sage-strong); max-width: 70ch; }
 .contents { display: contents; }
+/* Disclosure toggles ("I have renewed it") are touch targets too. */
+summary { padding-block: 12px; cursor: pointer; font-weight: 600; }

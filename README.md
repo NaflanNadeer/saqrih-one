@@ -1,6 +1,6 @@
 # Saqrih One
 
-This is the platform for a Qatar workforce compliance and PRO-agency product. The current milestone is **M7.2: calculator rules checked against the law** (public calculators at `/tools`: gratuity, final settlement, annual leave, overtime and notice period released after checking against the texts in `docs/sources/`, owner-approved and not lawyer-reviewed; minimum wage still a draft; real-browser tests in Edge; ADR-017). M6.2 added the one-command local demo (`pnpm demo`) and pilot polish. M6.1 added data entry, documents and attachments, the import wizard, calendar, members, CSP nonces and accessibility checks. M6 was the web client itself. It is a server-rendered Next.js app (`apps/web`) for companies, PRO agencies, client portals and Saqrih staff. It sits on the M1–M5 API: foundation, employees and import, documents and reminders, agency cases, and pilot hardening.
+This is the platform for a Qatar workforce compliance and PRO-agency product. The current milestone is **M11.1: payroll and the WPS file, for testing only** (ADR-021). M10.1 added real email, file storage and virus scanning (ADR-020, `infra/local-services`). M9.5 added creating customer organisations and ending access for leavers. M9.4 added removing access and changing roles. M9.3 made invitations create the sign-in account and email the link. M9.2 connected Keycloak (ADR-004, set-up in `infra/keycloak`). M9.1 added real sign-in through any OpenID Connect provider (ADR-019). M8 added **employee self-service** (workers see their own documents and expiry dates, get their own reminders, and report renewals that HR accepts or rejects; isolation enforced by RESTRICTIVE database policies; ADR-018). M7.3 released the minimum-wage check, so all nine free tools at `/tools` are live (owner-approved where they apply the law, not lawyer-reviewed). M6.2 added the one-command local demo (`pnpm demo`) and pilot polish. M6.1 added data entry, documents and attachments, the import wizard, calendar, members, CSP nonces and accessibility checks. M6 was the web client itself. It is a server-rendered Next.js app (`apps/web`) for companies, PRO agencies, client portals and Saqrih staff. It sits on the M1–M5 API: foundation, employees and import, documents and reminders, agency cases, and pilot hardening.
 
 Plan: https://claude.ai/artifact/Hmr4TDoT1BhbsNzJmr2W6Y · Milestone reports: `docs/milestones/` · Decisions: `docs/adr/` · API contract: `docs/api/openapi.json`
 
@@ -44,15 +44,15 @@ pnpm demo --reset    # start again from fresh synthetic data
 - **Its own database and folders:** `saqrih_demo`, `.data/demo-storage`, `.data/demo-logs`. It never touches `saqrih_dev` or the test databases.
 - **Ports 3000 and 3001 must be free.** Stop `pnpm dev` or a running API first.
 - **"Qatar Bay Logistics (sample, new signup)"** is an empty company, there to show the getting-started checklist and the import wizard from scratch. `/imports` offers a template CSV.
+- **Self-service:** two Al Nakheel employees (the "Employee (self-service)" personas) see only their own documents at `/my`, and can report a renewal. Sign in as the HR manager to accept it at `/renewals`.
 
 ## Free tools
 Public calculators at `/tools`. No sign-in, nothing stored, no API calls (ADR-017).
 - **Live, `general` (no legal claims):** service duration, daily and hourly wage, document renewal planner.
-- **Live, `owner-approved`:** gratuity, final settlement, annual leave, overtime, notice period.
+- **Live, `owner-approved`:** gratuity, final settlement, annual leave, overtime, notice period, minimum wage.
   - Checked on 2026-11-29 against the texts in `docs/sources/` (see its README) and approved by the owner. They are **not reviewed by a lawyer**, and each page says so.
   - Every assumption cites its article of the law.
-- **Draft, off by default:** the minimum-wage check. Its texts (Law No. 17 of 2020, Decision No. 25 of 2020) are not yet in `docs/sources/`.
-  - `FREE_TOOLS_DRAFTS=preview` (or `pnpm demo --draft-tools`) shows it under a "DRAFT, NOT LEGAL ADVICE" banner.
+- **Drafts:** none at present. A future draft rule stays off unless `FREE_TOOLS_DRAFTS=preview` (or `pnpm demo --draft-tools`), and then shows a "DRAFT, NOT LEGAL ADVICE" banner.
 - **Rules and calculations** live in `packages/calculations` (`tools.ts` is the registry). Each result can be downloaded as a text summary.
 
 ## Run the web app locally (development)
@@ -81,6 +81,11 @@ Every `/orgs/:orgId` route requires the token's selected workspace to be `orgId`
 | GET | /orgs/:orgId/exports/employees.csv | employee.export (audited; formula-safe) |
 | POST / GET | /orgs/:orgId/employee-imports | employee.import (upload raw CSV/XLSX body / history) |
 | POST | /orgs/:orgId/employee-imports/:id/preview, /commit, /rollback | employee.import |
+| GET | /orgs/:orgId/self | self.read (employee_self only; own record and documents) |
+| POST | /orgs/:orgId/self/documents/:documentId/renewals | self.renewal.submit (own documents only) |
+| GET | /orgs/:orgId/renewal-submissions | document.write |
+| POST | /orgs/:orgId/renewal-submissions/:id/accept, /reject | document.write (accept updates the document and re-plans reminders) |
+| GET / POST | /orgs/:orgId/employees/:employeeId/self-service | employee.read / employee.write (invite the employee by email) |
 | GET | /orgs/:orgId/employee-imports/:id, /errors.csv | employee.import |
 | GET | /orgs/:orgId/document-types | document.read |
 | GET / POST | /orgs/:orgId/documents | document.read (audited; numbers masked) / document.write (plans reminders) |

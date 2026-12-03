@@ -12,4 +12,4 @@ if (!dir || ![".next", "dist"].includes(basename(dir))) {
   console.error("clean-dir: expected a .next or dist folder");
   process.exit(2);
 }
-rmSync(resolve(dir), { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+rmSync(resolve(dir), { recursive: true, force: true, maxRetries: 40, retryDelay: 500 });

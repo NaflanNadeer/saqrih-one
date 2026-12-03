@@ -1,5 +1,6 @@
 import { Controller, Get, type Type } from "@nestjs/common";
 import { Public } from "./auth/guards";
+import { SessionController } from "./auth/session.controller";
 import { CasesController } from "./agency/cases.controller";
 import { ClientListController, ClientsController, DelegationsController } from "./agency/delegations.controller";
 import { ComplianceController } from "./compliance/compliance.controller";
@@ -10,15 +11,18 @@ import { FilesController } from "./documents/files.controller";
 import { EmployeeImportsController } from "./imports/imports.controller";
 import { NotificationsController } from "./notifications/notifications.controller";
 import { ApiDoc } from "./openapi/api-doc";
+import { PayrollController } from "./payroll/payroll.controller";
 import { PlatformController, SupportAccessController, SupportRequestsController } from "./platform/platform.controller";
 import { buildOpenApi } from "./openapi/generate";
+import { RenewalSubmissionsController, SelfController, SelfServiceAccessController } from "./self/self-service.controller";
 
-export const API_VERSION = "0.5.0";
+export const API_VERSION = "0.6.0";
 
 /** Every controller the API can mount. The route inventory and OpenAPI document both read this list. */
 export const FEATURE_CONTROLLERS: Type[] = [
   HealthController,
   MeController,
+  SessionController,
   OrgsController,
   EmployeesController,
   StructureController,
@@ -35,6 +39,10 @@ export const FEATURE_CONTROLLERS: Type[] = [
   PlatformController,
   SupportAccessController,
   SupportRequestsController,
+  SelfController,
+  RenewalSubmissionsController,
+  SelfServiceAccessController,
+  PayrollController,
 ];
 
 @Controller()

@@ -1,0 +1,126 @@
+{
+  "realm": "saqrih",
+  "enabled": true,
+  "displayName": "Saqrih One",
+  "sslRequired": "external",
+  "registrationAllowed": false,
+  "loginWithEmailAllowed": true,
+  "registrationEmailAsUsername": true,
+  "duplicateEmailsAllowed": false,
+  "editUsernameAllowed": false,
+  "verifyEmail": true,
+  "resetPasswordAllowed": true,
+  "rememberMe": false,
+  "bruteForceProtected": true,
+  "permanentLockout": false,
+  "failureFactor": 10,
+  "maxFailureWaitSeconds": 900,
+  "passwordPolicy": "length(12) and notUsername and notEmail",
+  "internationalizationEnabled": true,
+  "supportedLocales": ["en", "ar"],
+  "defaultLocale": "en",
+  "ssoSessionIdleTimeout": 1800,
+  "ssoSessionMaxLifespan": 28800,
+  "actionTokenGeneratedByAdminLifespan": 259200,
+  "eventsEnabled": true,
+  "eventsExpiration": 7776000,
+  "adminEventsEnabled": true,
+  "smtpServer": {
+    "host": "${SAQRIH_SMTP_HOST}",
+    "port": "${SAQRIH_SMTP_PORT}",
+    "from": "${SAQRIH_SMTP_FROM}",
+    "fromDisplayName": "Saqrih One",
+    "auth": "${SAQRIH_SMTP_AUTH:true}",
+    "user": "${SAQRIH_SMTP_USER:}",
+    "password": "${SAQRIH_SMTP_PASSWORD:}",
+    "starttls": "${SAQRIH_SMTP_STARTTLS:true}"
+  },
+  "clients": [
+    {
+      "clientId": "saqrih-web",
+      "name": "Saqrih One",
+      "baseUrl": "${SAQRIH_WEB_URL}/sign-in",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "secret": "${SAQRIH_CLIENT_SECRET}",
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "fullScopeAllowed": false,
+      "redirectUris": ["${SAQRIH_WEB_URL}/auth/oidc/callback"],
+      "webOrigins": [],
+      "attributes": { "pkce.code.challenge.method": "S256" },
+      "protocolMappers": [
+        {
+          "name": "amr",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-amr-mapper",
+          "config": { "id.token.claim": "true", "access.token.claim": "false" }
+        }
+      ]
+    },
+    {
+      "clientId": "saqrih-invites",
+      "name": "Creates accounts for invited people (worker only)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "secret": "${SAQRIH_INVITE_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "fullScopeAllowed": false,
+      "defaultClientScopes": ["basic", "roles", "kc-admin-api"]
+    }
+  ],
+  "clientScopeMappings": {
+    "realm-management": [{ "client": "saqrih-invites", "roles": ["manage-users"] }]
+  },
+  "users": [
+    {
+      "username": "service-account-saqrih-invites",
+      "enabled": true,
+      "serviceAccountClientId": "saqrih-invites",
+      "clientRoles": { "realm-management": ["manage-users"] }
+    }
+  ],
+  "browserFlow": "saqrih browser",
+  "authenticationFlows": [
+    {
+      "alias": "saqrih browser",
+      "description": "Always asks who you are (no auth-cookie step: office computers are shared). Password, then a code for everyone who has set one up (reported as amr mfa)",
+      "providerId": "basic-flow",
+      "topLevel": true,
+      "builtIn": false,
+      "authenticationExecutions": [
+        { "flowAlias": "saqrih forms", "requirement": "REQUIRED", "priority": 10, "authenticatorFlow": true }
+      ]
+    },
+    {
+      "alias": "saqrih forms",
+      "providerId": "basic-flow",
+      "topLevel": false,
+      "builtIn": false,
+      "authenticationExecutions": [
+        { "authenticator": "auth-username-password-form", "requirement": "REQUIRED", "priority": 10, "authenticatorFlow": false },
+        { "flowAlias": "saqrih second step", "requirement": "CONDITIONAL", "priority": 20, "authenticatorFlow": true }
+      ]
+    },
+    {
+      "alias": "saqrih second step",
+      "providerId": "basic-flow",
+      "topLevel": false,
+      "builtIn": false,
+      "authenticationExecutions": [
+        { "authenticator": "conditional-user-configured", "requirement": "REQUIRED", "priority": 10, "authenticatorFlow": false },
+        { "authenticator": "auth-otp-form", "authenticatorConfig": "otp is mfa", "requirement": "REQUIRED", "priority": 20, "authenticatorFlow": false }
+      ]
+    }
+  ],
+  "authenticatorConfig": [
+    { "alias": "otp is mfa", "config": { "default.reference.value": "mfa", "default.reference.maxAge": "28800" } }
+  ]
+}

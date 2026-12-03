@@ -14,22 +14,60 @@ const envSchema = z
       .default("false")
       .transform((v) => v === "true"),
     DEV_AUTH_SECRET: z.string().min(32).optional(),
+    /** M9.1: any standard OpenID Connect provider (ADR-019). Exactly the `issuer` in its discovery document. */
+    OIDC_ISSUER: z.string().url().optional(),
+    OIDC_CLIENT_ID: z.string().min(1).optional(),
+    /** Comma-separated `acr` values that mean MFA, if the provider does not send amr "mfa". */
+    OIDC_MFA_ACR: z.string().default("").transform((v) => v.split(",").map((x) => x.trim()).filter(Boolean)),
+    /** M9.3, worker only: the secret of Keycloak's `saqrih-invites` client. Without it invitations are not emailed. */
+    KEYCLOAK_INVITE_SECRET: z.string().min(1).optional(),
     LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
     // M3: documents, files, reminders
     /** Master key for application-level encryption (document numbers, attachments, download links). */
     DOCUMENT_MASTER_KEY: base64Key,
-    /** "local" = encrypted blobs in STORAGE_DIR (development only). S3-compatible storage arrives with ADR-006. */
-    STORAGE_DRIVER: z.enum(["local"]).default("local"),
-    STORAGE_DIR: z.string().min(1),
-    /** "dev-eicar" detects only the EICAR test file. Production requires a real scanner (ClamAV, ADR-006). */
-    SCANNER: z.enum(["dev-eicar"]).default("dev-eicar"),
-    /** "capture" records messages and never sends them. Production requires a real provider (ADR-009). */
-    EMAIL_DRIVER: z.enum(["capture"]).default("capture"),
+    /** "local" = encrypted blobs in STORAGE_DIR (development only). "s3" = any S3-compatible private bucket (ADR-020). */
+    STORAGE_DRIVER: z.enum(["local", "s3"]).default("local"),
+    STORAGE_DIR: z.string().min(1).optional(),
+    S3_ENDPOINT: z.string().url().optional(),
+    S3_REGION: z.string().min(1).default("us-east-1"),
+    S3_BUCKET: z.string().regex(/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/).optional(),
+    S3_ACCESS_KEY_ID: z.string().min(1).optional(),
+    S3_SECRET_ACCESS_KEY: z.string().min(1).optional(),
+    /** "dev-eicar" detects only the EICAR test file. Production requires "clamav" (ADR-020). */
+    SCANNER: z.enum(["dev-eicar", "clamav"]).default("dev-eicar"),
+    /** "capture" records messages and never sends them. Production requires "smtp" (ADR-020). */
+    EMAIL_DRIVER: z.enum(["capture", "smtp"]).default("capture"),
+    /** clamd has no encryption or login: same machine or private network only. */
+    CLAMAV_HOST: z.string().min(1).optional(),
+    CLAMAV_PORT: z.coerce.number().int().positive().default(3310),
+    SMTP_HOST: z.string().min(1).optional(),
+    SMTP_PORT: z.coerce.number().int().positive().default(587),
+    SMTP_SECURITY: z.enum(["starttls", "tls", "none"]).default("starttls"),
+    /** An address, or "Name <address>". */
+    SMTP_FROM: z.string().regex(/^[^\r\n<>]*<?[^\s@<>]+@[^\s@<>]+>?$/).optional(),
+    SMTP_USER: z.string().min(1).optional(),
+    SMTP_PASSWORD: z.string().min(1).optional(),
     /** The worker's own role (saqrih_worker): the only one allowed to claim work across tenants. */
     DATABASE_WORKER_URL: z.string().url().optional(),
     WORKER_POLL_MS: z.coerce.number().int().min(200).max(60_000).default(2_000),
   })
   .superRefine((env, ctx) => {
+    const need = (why: string, ...keys: (keyof typeof env)[]) => {
+      for (const k of keys) if (!env[k]) ctx.addIssue({ code: "custom", message: `${k} is required when ${why}` });
+    };
+    if (env.STORAGE_DRIVER === "s3") need("STORAGE_DRIVER=s3", "S3_ENDPOINT", "S3_BUCKET", "S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY");
+    else need("STORAGE_DRIVER=local", "STORAGE_DIR");
+    if (env.SCANNER === "clamav") need("SCANNER=clamav", "CLAMAV_HOST");
+    if (env.EMAIL_DRIVER === "smtp") need("EMAIL_DRIVER=smtp", "SMTP_HOST", "SMTP_FROM");
+    if (!env.SMTP_USER !== !env.SMTP_PASSWORD) ctx.addIssue({ code: "custom", message: "SMTP_USER and SMTP_PASSWORD go together" });
+    if (!env.OIDC_ISSUER !== !env.OIDC_CLIENT_ID) ctx.addIssue({ code: "custom", message: "OIDC_ISSUER and OIDC_CLIENT_ID go together" });
+    if (env.KEYCLOAK_INVITE_SECRET && !/\/realms\/[^/]+$/.test(env.OIDC_ISSUER ?? "")) {
+      ctx.addIssue({ code: "custom", message: "KEYCLOAK_INVITE_SECRET needs a Keycloak OIDC_ISSUER (…/realms/<name>)" });
+    }
+    if (env.OIDC_ISSUER && env.DEV_AUTH_ENABLED) ctx.addIssue({ code: "custom", message: "OIDC_ISSUER and DEV_AUTH_ENABLED cannot both be on" });
+    if (env.OIDC_ISSUER && !env.OIDC_ISSUER.startsWith("https://") && (env.NODE_ENV === "production" || !/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?(\/|$)/.test(env.OIDC_ISSUER))) {
+      ctx.addIssue({ code: "custom", message: "OIDC_ISSUER must use https" });
+    }
     if (env.NODE_ENV === "production" && env.DEV_AUTH_ENABLED) {
       ctx.addIssue({ code: "custom", message: "DEV_AUTH_ENABLED must be false in production" });
     }
@@ -40,6 +78,12 @@ const envSchema = z
       if (env.STORAGE_DRIVER === "local") ctx.addIssue({ code: "custom", message: "STORAGE_DRIVER=local is refused in production" });
       if (env.SCANNER === "dev-eicar") ctx.addIssue({ code: "custom", message: "SCANNER=dev-eicar is refused in production" });
       if (env.EMAIL_DRIVER === "capture") ctx.addIssue({ code: "custom", message: "EMAIL_DRIVER=capture is refused in production" });
+      need("NODE_ENV=production", "OIDC_ISSUER");
+      if (env.S3_ENDPOINT && !env.S3_ENDPOINT.startsWith("https://")) ctx.addIssue({ code: "custom", message: "S3_ENDPOINT must use https in production" });
+      if (env.SMTP_SECURITY === "none") ctx.addIssue({ code: "custom", message: "SMTP_SECURITY=none is refused in production" });
+      // The published development values from .env.example.
+      if (Buffer.from(env.DOCUMENT_MASTER_KEY, "base64").toString("latin1").startsWith("dev-only")) ctx.addIssue({ code: "custom", message: "DOCUMENT_MASTER_KEY is the development key" });
+      if (/dev-(app|worker|owner)-pw/.test(`${env.DATABASE_APP_URL} ${env.DATABASE_WORKER_URL ?? ""}`)) ctx.addIssue({ code: "custom", message: "a database URL uses a development password" });
     }
   });
 

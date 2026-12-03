@@ -21,7 +21,14 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
           ["/platform/orgs", "organisations", can(ws.role, "platform.org.verify")],
           ["/platform/support", "supportAccess", can(ws.role, "support.request")],
         ]
-      : ws.kind === "agency"
+      : ws.role === "employee_self"
+        ? [
+            // A worker using self-service: their own documents only (M8).
+            ["/my", "myDocuments", true],
+            ["/notifications", "notifications", true],
+            ["/tools", "freeTools", true],
+          ]
+        : ws.kind === "agency"
         ? [
             ["/home", "home", true],
             ["/clients", "clients", can(ws.role, "client.read")],
@@ -32,9 +39,11 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
             ["/home", "home", true],
             ["/employees", "employees", can(ws.role, "employee.read")],
             ["/documents", "documents", can(ws.role, "document.read")],
+            ["/renewals", "renewals", can(ws.role, "document.write")],
             ["/calendar", "calendar", can(ws.role, "document.read")],
             ["/imports", "imports", can(ws.role, "employee.import")],
             ["/cases", "cases", can(ws.role, "case.read")],
+            ["/payroll", "payroll", can(ws.role, "payroll.read")],
             ["/reports/overdue", "reports", can(ws.role, "report.read")],
             ["/notifications", "notifications", true],
             ["/settings/members", "members", can(ws.role, "member.read")],

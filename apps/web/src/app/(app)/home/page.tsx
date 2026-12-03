@@ -20,6 +20,7 @@ async function count(fn: () => Promise<number>): Promise<number | string> {
 export default async function Home({ searchParams }: { searchParams: Sp }) {
   const { ws, base } = await requireWorkspace();
   if (ws.kind === "platform") redirect("/platform/orgs");
+  if (ws.role === "employee_self") redirect("/my");
   const { t } = await getT();
   const q = await searchParams;
   const openCases = () => api<Board>(`${base}/cases/board`).then((b) => b.columns.filter((c) => !["completed", "cancelled"].includes(c.status)).reduce((n, c) => n + c.count, 0));

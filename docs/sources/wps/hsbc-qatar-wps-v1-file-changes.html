@@ -1,0 +1,193 @@
+<!DOCTYPE html
+    PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml">
+
+<head>
+    <meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+    <title>Qatar accounts: Wages Protection System payment file changes</title>
+    <link rel="stylesheet" type="text/css" href="http://connect-content.us.hsbc.com/hsbc_pcm/onetime/CSS/2021/netNews_2021.css" />
+
+</head>
+
+<body>
+    <div class="topBanner"></div>
+    <a name="top"></a>
+
+    <div class="wrapper">
+        <div style="width:590px; background-color: #fff" class="ui-tabs">
+            <div class="ui-tabs ui-tabs-panel">
+        <!-- Start Navigation Top -->
+                <div class="navTop">
+                    <span class="bleft"><a href="javascript:top.close()" class="back"
+                            title="Close this window">Close</a></span>
+                    <span class="bright">
+                        <!-- <a class="back" href="./21_gb_pymt_options.html">&lt; Previous</a> |
+                        <a class="back" href="./21_gb_usd_fees.html">Next &gt;</a>-->
+                    </span>
+                </div>
+        <!-- End Navigation Top -->
+
+
+<h3>Qatar accounts: Wages Protection System payment file changes</h3>
+
+<p>From 4 April, we recommend your WPS payment files submitted using File Upload or HSBC Connect match the WPS V1 file specifications.</p>
+
+<p>This change impacts the following payment file formats submitted using Instruction Level Authorisation (ILA) or File Level Authorisation (FLA): SIF, iFile, and XML v3</p>
+
+<p><strong>Please note</strong>: The examples below are provided for the purposes of demonstrating the changes and they may not exactly match your payment files. The following changes only apply to the WPS V1 file format specifications. </p>
+
+<ul><strong>1. Salary Information File (SIF)</strong></ul>
+
+<table cellpadding="3" border="0" cellspacing="1" width="500" align="center">
+	<tr>
+	<th width="50%">Input field to add notes / comments</th>
+	<th width="50%">Description</th>
+	</tr>
+	<tr class="even">
+		<td><p>SIF Header &#8211; 11th position in Row 3 &#8211; SIF Version</p></td>
+		<td><p>Mandatory. A two digit numeric value &#8216;01&#8217;</p></td>
+	</tr>
+	<tr class="odd">
+		<td><p>SIF Records &#8211; 15th position in Row 5 - Notes / Comments</p></td>
+		<td><p>Mandatory if deduction amount is greater than zero and Deduction reason code is &#8216;99&#8217; (Other Reasons).</p></td>
+	</tr>
+	<tr class="even">
+	  <td><p>
+	  SIF Records &#8211; 16th position in Row 5 &#8211; Housing Allowance<br />
+	  SIF Records &#8211; 17th position in Row 5 &#8211; Food Allowance SIF <br />
+	  SIF Records &#8211; 18th position in Row 5 &#8211; Transportation Allowance<br />
+	  SIF Records &#8211; 19th position in Row 5 &#8211; Overtime Allowance</p></td>
+	  <td><p>All allowance to be specified in Qatari Riyals. In case allowance is not applied, zero (0) value should be reported</p></td>
+  </tr>
+	<tr class="odd">
+	  <td><p>SIF Records &#8211; 20th position in Row 5 &#8211; Deduction Reason Code</p></td>
+	  <td><p>
+	  New &#8216;Deduction Reason Code&#8217; introduced. 
+The 2 digit code is mandatory if deduction amount is more than zero (0).
+<br />
+	  01 - Deductions related to working hours<br />
+	  02 - Deductions related to the work arrangements<br />
+	  03 - Deductions related to harm or damage<br />
+	  04 - Deductions related to advances payment<br />
+	  99 - Other Reasons</p></td>
+  </tr>
+</table>
+
+<ul><strong>2. iFile</strong></ul>
+
+<table cellpadding="3" border="0" cellspacing="1" width="500" align="center">
+	<tr>
+	<th width="50%">Input field to add notes / comments</th>
+	<th width="50%">Description</th>
+	</tr>
+	<tr class="even">
+		<td valign="top">
+		<p>New file structure will be as follows:</p>
+		<p>IFILE &#8211; File Header record<br />
+		BATHDR &#8211; Batch record with Remitter details<br />
+		SECPTY &#8211; Second party record with Employee details.<br />
+		WPSQA &#8211; WPS record with employee payroll details. </p></td>
+		<td valign="top">
+		<p>New Record type WPSQA is introduced to capture all WPS related information.</p>
+		<p>Please contact your local Client Services representative for details of new iFile specification and sample files.</p></td>
+	</tr>
+</table>
+
+<ul><strong>3. XML v3</strong></ul>
+
+<table cellpadding="3" border="0" cellspacing="1" width="500" align="center">
+	<tr>
+	<th width="50%">Input field to add notes / comments</th>
+	<th width="50%">Description</th>
+	</tr>
+	<tr class="even">
+		<td>
+		<p>&lt;RgltryRptg&gt;<br>
+		&lt;RgltryDtls&gt;&#160; <br>
+		&lt;Cd&gt;NET&lt;/Cd&gt;<br>
+		&lt;Amt&gt;&#160; <br>
+		<strong>&lt;Inf&gt;/NTS/XXXXXXXXXX&lt;/Inf&gt;</strong><br>
+		&lt;Inf&gt;/DRC/99&lt;/Inf&gt;. </p></td>
+		<td>
+		<p>Notes information /NTS/xxxxxxxxxxxx &#8211; Conditional value - To be provided if there is any salary deduction and the deduction reason code is 99 (&#8216;Other Reasons&#8217;). The note includes justification for any divergence in the payments and up to 300 characters supported (max. 150 characters for ILA files) split with 30 characters under multiple occurrence.</p></td>
+	</tr>
+	<tr class="odd">
+		<td><p>&lt;RgltryRptg&gt;<br>
+		&lt;RgltryDtls&gt;&#160; <br>
+		&lt;Cd&gt;HSG&lt;/Cd&gt;<br>
+		&lt;Amt&gt;&#160;&#160;&#160;&#160; <br>
+		&lt;Inf&gt;/NTS/XXXXXXXXXX&lt;/Inf&gt;<br>
+        <strong>&lt;Inf&gt;/DRC/99&lt;/Inf&gt;</strong></p></td>
+		<td><p>Mandatory if deduction amount is greater than zero and Deduction reason code is &#8216;99&#8217; (Other Reasons).</p></td>
+	</tr>
+	<tr class="even">
+	  <td><p>&lt;RgltryRptg&gt;<br>
+&#160;		&lt;Dtls&gt;<br>
+&#160;		&lt;Cd&gt;<strong>XXX</strong>&lt;/Cd&gt;<br>
+&#160;		&lt;Amt  Ccy=&quot;QAR&quot;&gt;2.00&lt;/Amt&gt;<br>
+	  &lt;/Dtls&gt;</p></td>
+	  <td><p><strong>Four new mandatory allowance codes to be added  under Regulatory Reporting Details tags:</strong> <br>
+		HSG &#8211; Housing Allowance<br>
+		OTH &#8211; Food Allowance<br>
+		CON &#8211; Transportation Allowance</p>
+		OVT &#8211; Overtime Allowance</td>
+  </tr>
+</table>
+
+<p><strong>Note</strong>: when using the deduction reason code &#8216;99&#8217;, you must include additional information in the Notes/Comments field in your payment files.</p>
+
+
+
+
+
+<!-- End of article -->
+                <!-- Start Navigation bottom-->
+                <div class="navBottom">
+
+                    <span class="bleft"><a href="#top" class="back">Back to top</a> |
+                        <a href="javascript:top.close()" class="back" title="Close this window">Close</a>
+                    </span>
+
+                    <span class="bright">
+                        <!-- <a class="back" href="./21_gb_pymt_options.html">&lt; Previous</a> |
+                        <a class="back" href="./21_gb_usd_fees.html">Next &gt;</a>-->
+                    </span>
+
+                </div>
+            </div>
+        </div>
+        <!-- End Navigation Bottom -->
+
+
+
+        <!--Footer Disclaimer || DO NOT EDIT-->
+        <div class="footer">
+            <p><strong>The postal address for related inquiries is:</strong><br />
+                HSBC Group Head Office<br />
+                HSBC - GLCM Digital<br />
+                London UK E14 5HQ
+            </p>
+            <p>This communication is provided by HSBC Bank plc on behalf of the member of the HSBC Group that has  contracted with your organisation for the provision of HSBCnet services. You received this email notification because you are a registered user of HSBCnet. Should you have any concerns regarding the validity of this message, please contact your local
+            <a href="http://www.HSBCnet.com/online/customer-support" target="_blank">HSBCnet customer support</a>.
+            </p>
+            <p>We maintain strict security standards and procedures to prevent unauthorised access to information about you. HSBC will never contact you by email or otherwise ask you to validate personal information, such as your username, password or account numbers. If you receive such a request, please call your local 
+            <a href="http://www.HSBCnet.com/online/customer-support" target="_blank">HSBCnet customer support</a>.
+            Links within our emails will only take you to information pages. </p>
+            <p>If you wish to unsubscribe from receiving service information from HSBCnet, please select 
+            <a href="http://www.HSBCnet.com/solutions/unsubscription" target="_blank">here</a>.</p>
+            <p>&copy; Copyright. HSBC Bank plc 2021. All rights reserved.</p>
+            <p>
+            <a href="http://www.HSBCnet.com/gbm/global-utilities/privacy-data-protection.html" target="win2">Privacy &amp; Data Protection Statement</a> | 
+            <a href="http://www2.secure.HSBCnet.com/uims/portal/TermsConditions" target="_blank">Terms &amp; Conditions</a></p>
+            <p>
+            <a href="http://connect-content.us.hsbc.com/hsbc_pcm/onetime/20_Email_Disclaimer.html#de" target="win2">Deutsche</a> | 
+            <a href="http://connect-content.us.hsbc.com/hsbc_pcm/onetime/20_Email_Disclaimer.html#es_MX" target="win2">En espa&ntilde;ol</a> | 
+            <a href="http://connect-content.us.hsbc.com/hsbc_pcm/onetime/20_Email_Disclaimer.html#fr_CA" target="win2">En fran&ccedil;ais (Canadian)</a> | 
+            <a href="http://connect-content.us.hsbc.com/hsbc_pcm/onetime/20_Email_Disclaimer.html#fr" target="win2">En fran&ccedil;ais (European)</a> | 
+            <a href="http://connect-content.us.hsbc.com/hsbc_pcm/onetime/20_Email_Disclaimer.html#zh_TW" target="win2">&#32321;&#39636;&#20013;&#25991;</a> | 
+            <a href="http://connect-content.us.hsbc.com/hsbc_pcm/onetime/20_Email_Disclaimer.html#zh" target="win2">&#31616;&#20307;&#20013;&#25991;</a></p>
+        </div>
+    </div>
+</body>
+
+</html>

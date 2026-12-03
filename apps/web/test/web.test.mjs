@@ -257,6 +257,13 @@ test("Saqrih platform staff see the organisation list; customers do not get plat
   const r = await html("/platform/orgs", c);
   assert.equal(r.status, 200);
   assert.ok(r.body.includes("Sidra PRO Services"));
+  const act = (action, f) => fetch(`${WEB}/actions/platform/${action}`, { method: "POST", redirect: "manual", headers: { cookie: c, origin: WEB }, body: new URLSearchParams({ ...f, back: "/platform/orgs" }) });
+  const made = await act("create", { kind: "company", legalName: "Web Made Trading", crNo: "WEB-95", adminEmail: "first@sample.test" });
+  assert.equal(made.headers.get("location"), "/platform/orgs?flash=saved");
+  const page = (await html("/platform/orgs", c)).body;
+  assert.ok(page.includes("Web Made Trading"));
+  const id = /Web Made Trading[\s\S]*?<code>([^<]+)</.exec(page)[1];
+  assert.equal((await act("inviteAdmin", { id, adminEmail: "second@sample.test" })).headers.get("location"), "/platform/orgs?flash=saved");
   const customer = await html("/platform/orgs", await cookieFor("A", "company_admin"));
   assert.ok(customer.body.includes("You do not have permission"));
 });

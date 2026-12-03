@@ -11,6 +11,7 @@ import { DbService } from "../src/db/db.service";
 import { createLogger } from "../src/logging/logger";
 import { FieldCrypto } from "../src/platform/crypto";
 import { CaptureEmailProvider, DevEicarScanner, LocalBlobStore } from "../src/platform/providers";
+import { clock, qatarToday } from "../src/worker/queue";
 import type { WorkerDeps } from "../src/worker/runner";
 
 export const SECRET = "test-only-secret-that-is-at-least-32-chars";
@@ -96,8 +97,17 @@ export function testWorkerDeps(): WorkerDeps & { email: CaptureEmailProvider } {
   };
 }
 
-/** End of today in Qatar (23:59 local): every reminder due today is claimable, nothing due tomorrow. */
-export function endOfQatarToday(): Date {
-  const today = new Date(Date.now() + 3 * 3_600_000).toISOString().slice(0, 10);
-  return new Date(`${today}T23:59:00+03:00`);
+/**
+ * Each test file runs in ONE Qatar day, for the test and for the product: the day it started. Without this, a run
+ * that crossed midnight in Qatar (21:00 UTC) created a document on one day and checked it on the next.
+ */
+export function oneDayClock(start: Date): () => Date {
+  const end = Date.parse(`${qatarToday(start)}T23:59:59+03:00`);
+  return () => new Date(Math.min(Date.now(), end));
 }
+clock.now = oneDayClock(new Date());
+export const qToday = () => qatarToday();
+export const inDays = (n: number) => new Date(Date.parse(`${qToday()}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+
+/** End of today in Qatar (23:59 local): every reminder due today is claimable, nothing due tomorrow. */
+export const endOfQatarToday = () => new Date(`${qToday()}T23:59:00+03:00`);

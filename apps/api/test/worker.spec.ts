@@ -3,7 +3,7 @@ import { join } from "node:path";
 import type { INestApplication } from "@nestjs/common";
 import { EICAR } from "../src/platform/providers";
 import { type JobHandler, JobError, runJobs, runOnce } from "../src/worker/runner";
-import { LOG_FILE, OWNER_URL, STORAGE_DIR, endOfQatarToday, loadSeed, orgId, startApp, testWorkerDeps, token, tokenFor, user, withDb, type Seed } from "./helpers";
+import { inDays, qToday, LOG_FILE, OWNER_URL, STORAGE_DIR, endOfQatarToday, loadSeed, orgId, startApp, testWorkerDeps, token, tokenFor, user, withDb, type Seed } from "./helpers";
 
 let app: INestApplication;
 let http: Awaited<ReturnType<typeof startApp>>["http"];
@@ -23,8 +23,6 @@ afterAll(async () => {
 });
 
 const bearer = (t: string) => ({ Authorization: `Bearer ${t}` });
-const qToday = () => new Date(Date.now() + 3 * 3_600_000).toISOString().slice(0, 10);
-const inDays = (n: number) => new Date(Date.parse(`${qToday()}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 const db = <T>(sql: string, p: unknown[] = []) => withDb(OWNER_URL, async (c) => (await c.query(sql, p)).rows as T[]);
 const emp = (org: string, i: number) => s.employees.filter((e) => e.orgKey === org)[i]!;
 const binary = (req: ReturnType<typeof http.get>) =>

@@ -194,6 +194,9 @@ maybe("axe in a real browser, colour contrast included, finds no violations", as
     ["A", "hr_manager", "/documents"],
     ["A", "hr_manager", "/cases"],
     ["A", "company_admin", "/settings/members"],
+    ["A", "employee_self", "/my"],
+    ["A", "hr_manager", "/renewals"],
+    ["A", "hr_manager", "/payroll"],
     [null, null, "/sign-in"],
     [null, null, "/tools"],
     [null, null, "/tools/renewal-planner?expiresOn=2026-12-01&today=2027-01-01"],
@@ -247,5 +250,40 @@ maybe("Arabic renders right to left: the brand sits on the right, the language s
   });
   assert.ok(pos.brand > pos.width / 2, `brand on the right: ${JSON.stringify(pos)}`);
   assert.ok(pos.lang < pos.brand, "language switch to the left of the brand");
+  await ctx.close();
+});
+
+maybe("worker pages on a phone, in Arabic: right to left, no sideways scrolling, 44 px targets, the report form works by keyboard", async () => {
+  const ctx = await signedIn("A", "employee_self", { viewport: { width: 360, height: 740 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, lang: "ar" });
+  for (const p of ["/my", "/notifications", "/tools", "/tools/gratuity"]) {
+    const page = await ctx.newPage();
+    await page.goto(`${WEB}${p}`, { waitUntil: "networkidle" });
+    const m = await page.evaluate(() => ({
+      dir: document.documentElement.dir,
+      scroll: document.documentElement.scrollWidth,
+      width: document.documentElement.clientWidth,
+      small: [...document.querySelectorAll("button, select, summary, input:not([type=hidden]):not([type=checkbox]), a.button")]
+        .filter((e) => e.getBoundingClientRect().width > 0)
+        .map((e) => ({ h: Math.round(e.getBoundingClientRect().height), what: e.outerHTML.slice(0, 60) }))
+        .filter((x) => x.h < 44),
+    }));
+    assert.equal(m.dir, "rtl", p);
+    assert.ok(m.scroll <= m.width + 1, `${p}: page is ${m.scroll}px wide in a ${m.width}px viewport`);
+    assert.deepEqual([p, m.small], [p, []]);
+    await page.close();
+  }
+  // Keyboard: reach "I have renewed it", open it with Enter, and land in the date field.
+  const page = await ctx.newPage();
+  await page.goto(`${WEB}/my`);
+  let tag = "";
+  for (let i = 0; i < 30 && tag !== "SUMMARY"; i += 1) {
+    await page.keyboard.press("Tab");
+    tag = await page.evaluate(() => document.activeElement?.tagName ?? "");
+  }
+  assert.equal(tag, "SUMMARY", "the report toggle is reachable by Tab");
+  await page.keyboard.press("Enter");
+  assert.equal(await page.evaluate(() => document.activeElement.closest("details").open), true);
+  await page.keyboard.press("Tab");
+  assert.equal(await page.evaluate(() => document.activeElement.getAttribute("name")), "newExpiresOn");
   await ctx.close();
 });

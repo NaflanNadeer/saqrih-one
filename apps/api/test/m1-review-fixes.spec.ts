@@ -62,7 +62,7 @@ describe("invites: no privilege escalation", () => {
     const userId = "0e000000-0000-7000-8000-00000000c001";
     await withDb(OWNER_URL, async (c) => {
       await c.query("insert into role (id, org_id, key, name, built_in) values ($1, $2, 'limited_inviter', 'Limited inviter', false)", [roleId, a]);
-      for (const p of ["org.read", "member.invite", "employee.read", "employee.export", "document.read", "case.read", "case.approve", "report.read"]) await c.query("insert into role_permission values ($1, $2)", [roleId, p]);
+      for (const p of ["org.read", "member.invite", "employee.read", "employee.export", "document.read", "case.read", "case.approve", "report.read", "payroll.read", "payroll.approve"]) await c.query("insert into role_permission values ($1, $2)", [roleId, p]);
       await c.query("insert into app_user (id, email, display_name) values ($1, 'limited.inviter@sample.test', 'Limited Inviter (sample)')", [userId]);
       await c.query("insert into membership (id, org_id, user_id, role_id, status) values ('0a110000-0000-7000-8000-00000000c001', $1, $2, $3, 'active')", [a, userId, roleId]);
     });
@@ -74,7 +74,7 @@ describe("invites: no privilege escalation", () => {
     expect([up.status, up.body.error]).toEqual([403, "role_exceeds_inviter"]);
     const hr = await invite(a, t, "would.be.hr@sample.test", "hr_manager");
     expect([hr.status, hr.body.error]).toEqual([403, "role_exceeds_inviter"]);
-    // finance = org.read, employee.read, employee.export, document.read, case.read, case.approve, report.read: all held by the inviter.
+    // finance = org.read, employee.read, employee.export, document.read, case.read, case.approve, report.read, payroll.read, payroll.approve: all held by the inviter.
     expect((await invite(a, t, "new.finance@sample.test", "finance")).status).toBe(201);
     const denialsAfter = await withDb(OWNER_URL, async (c) =>
       (await c.query("select count(*)::int as n from audit_event where org_id = $1 and action = 'member.invite' and outcome = 'denied' and resource_type = 'role'", [a])).rows[0].n,

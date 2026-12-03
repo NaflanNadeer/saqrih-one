@@ -113,6 +113,8 @@ export function buildSeed({ demo = false } = {}) {
     users.push(user);
     memberships.push({ id: id("0a110000"), orgId: platform.id, userId: user.id, roleKey: rk, status: "active", mfa: rk === "platform_admin" });
   }
+  /** M8, demo only: employee id → the user who sees it through self-service. */
+  const selfLinks = [];
   if (demo) {
     // A company that has just signed up: one admin, no employees or documents. Shows onboarding.
     const org = { key: "E", id: id("0e100000"), kind: "company", name: "Qatar Bay Logistics W.L.L. (sample, new signup)", cr: "S-10004" };
@@ -120,6 +122,13 @@ export function buildSeed({ demo = false } = {}) {
     const user = { id: id("0e000000"), email: "admin.e@sample.test", name: "Hessa Demo (sample)", orgKey: "E", roleKey: "company_admin", index: 0 };
     users.push(user);
     memberships.push({ id: id("0a110000"), orgId: org.id, userId: user.id, roleKey: "company_admin", status: "active", mfa: true });
+    // M8: two employees of company A use self-service; each user is linked to their own employee record.
+    for (const e of employees.filter((x) => x.orgId === orgs[0].id).slice(0, 2)) {
+      const self = { id: id("0e000000"), email: `self.${e.staffNo.toLowerCase()}@sample.test`, name: e.fullName, orgKey: "A", roleKey: "employee_self", index: selfLinks.length };
+      users.push(self);
+      memberships.push({ id: id("0a110000"), orgId: orgs[0].id, userId: self.id, roleKey: "employee_self", status: "active", mfa: false });
+      selfLinks.push({ employeeId: e.id, userId: self.id });
+    }
   }
-  return { orgs, users, memberships, delegations, agencyOwner, multi, branches, departments, employees, documents };
+  return { orgs, users, memberships, delegations, agencyOwner, multi, branches, departments, employees, documents, selfLinks };
 }

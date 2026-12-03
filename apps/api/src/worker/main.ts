@@ -3,7 +3,8 @@ import { type AppConfig, loadConfig } from "@saqrih/config";
 import { DbService } from "../db/db.service";
 import { createLogger } from "../logging/logger";
 import { FieldCrypto } from "../platform/crypto";
-import { CaptureEmailProvider, DevEicarScanner, LocalBlobStore } from "../platform/providers";
+import { KeycloakAccounts } from "../platform/accounts";
+import { blobStoreFrom, emailFrom, scannerFrom } from "../platform/services";
 import { type WorkerDeps, runOnce } from "./runner";
 
 export function workerDeps(config: AppConfig, log = createLogger(config.LOG_LEVEL, process.stdout, "saqrih-worker")): WorkerDeps {
@@ -13,9 +14,12 @@ export function workerDeps(config: AppConfig, log = createLogger(config.LOG_LEVE
   return {
     db: new DbService(config.DATABASE_WORKER_URL),
     crypto: new FieldCrypto(config.DOCUMENT_MASTER_KEY),
-    store: new LocalBlobStore(config.STORAGE_DIR),
-    scanner: new DevEicarScanner(),
-    email: new CaptureEmailProvider(),
+    store: blobStoreFrom(config),
+    scanner: scannerFrom(config),
+    email: emailFrom(config),
+    ...(config.OIDC_ISSUER && config.OIDC_CLIENT_ID && config.KEYCLOAK_INVITE_SECRET
+      ? { accounts: new KeycloakAccounts(config.OIDC_ISSUER, config.OIDC_CLIENT_ID, config.KEYCLOAK_INVITE_SECRET) }
+      : {}),
     log,
   };
 }
@@ -24,6 +28,7 @@ export function workerDeps(config: AppConfig, log = createLogger(config.LOG_LEVE
 export async function startWorker(): Promise<void> {
   const config = loadConfig();
   const deps = workerDeps(config);
+  await deps.store.verifyPrivate();
   let stopping = false;
   const stop = () => {
     stopping = true;

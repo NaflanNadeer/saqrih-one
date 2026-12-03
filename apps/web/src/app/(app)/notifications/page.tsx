@@ -1,11 +1,20 @@
 import { Empty, Flash, Muted, PostForm } from "@/components/ui";
+import type { MessageKey } from "@/i18n/messages";
 import { getT } from "@/i18n/server";
 import { api, requireWorkspace } from "@/lib/server";
 
+type T = (key: MessageKey, vars?: Record<string, string | number>) => string;
+
 interface Note { id: string; kind: string; documentId: string | null; data: Record<string, unknown>; createdAt: string; readAt: string | null }
 
-function text(n: Note): { label: string; href: string | null } {
+function text(n: Note, t: T): { label: string; href: string | null } {
   const d = n.data;
+  const v = (k: string) => String(d[k] ?? "");
+  if (n.kind === "renewal.submitted") return { label: t("renewalSubmittedNote", { name: v("employeeName"), type: v("documentType"), date: v("newExpiresOn") }), href: "/renewals" };
+  if (n.kind === "renewal.reviewed")
+    return d.status === "accepted"
+      ? { label: t("renewalAcceptedNote", { type: v("documentType"), date: v("newExpiresOn") }), href: "/my" }
+      : { label: t("renewalRejectedNote", { type: v("documentType"), reason: v("reason") }), href: "/my" };
   if (n.kind === "case.update") return { label: `${d.refNo}: ${d.title} (${String(d.event).replace(/_/g, " ")})`, href: `/cases/${d.caseId}` };
   const who = d.employeeName ? ` · ${d.employeeName}` : "";
   return { label: `${d.typeName}${who} · ${d.expiresOn}`, href: null };
@@ -15,7 +24,11 @@ export default async function Notifications({ searchParams }: { searchParams: Pr
   const { base } = await requireWorkspace();
   const { t } = await getT();
   const q = await searchParams;
-  const r = await api<{ items: Note[]; unread: number }>(`${base}/notifications?limit=100`);
+  const [r, prefs] = await Promise.all([
+    api<{ items: Note[]; unread: number }>(`${base}/notifications?limit=100`),
+    api<{ emailDocumentExpiry: boolean; emailCaseUpdates: boolean; emailRenewals: boolean }>(`${base}/notifications/preferences`),
+  ]);
+  const boxes = ["emailDocumentExpiry", "emailCaseUpdates", "emailRenewals"] as const;
   return (
     <>
       <h1>
@@ -27,7 +40,7 @@ export default async function Notifications({ searchParams }: { searchParams: Pr
       ) : (
         <ul className="spaced">
           {r.items.map((n) => {
-            const { label, href } = text(n);
+            const { label, href } = text(n, t);
             return (
               <li key={n.id}>
                 {n.readAt ? null : (
@@ -48,6 +61,20 @@ export default async function Notifications({ searchParams }: { searchParams: Pr
           })}
         </ul>
       )}
+      <PostForm action="/actions/notifications/preferences" back="/notifications">
+        <fieldset>
+          <legend>{t("emailPrefs")}</legend>
+          <p>
+            <Muted>{t("emailPrefsHelp")}</Muted>
+          </p>
+          {boxes.map((k) => (
+            <label key={k} className="check">
+              <input type="checkbox" name={k} value="true" defaultChecked={prefs[k]} /> {t(k)}
+            </label>
+          ))}
+          <button>{t("savePrefs")}</button>
+        </fieldset>
+      </PostForm>
     </>
   );
 }

@@ -1,11 +1,13 @@
 import { createHash } from "node:crypto";
-import { REMINDER_RECIPIENT_PERMISSION } from "@saqrih/types";
+import { MFA_ROLES, REMINDER_RECIPIENT_PERMISSION } from "@saqrih/types";
+import type { PoolClient } from "pg";
 import type { Logger } from "pino";
 import { AuditService } from "../audit/audit.service";
 import type { DbService } from "../db/db.service";
 import type { FieldCrypto } from "../platform/crypto";
-import type { BlobStore, EmailProvider, MalwareScanner } from "../platform/providers";
-import { type ClaimedJob, claimJobs, completeJob, daysBetween, enqueue, failJob, qatarToday } from "./queue";
+import type { AccountProvider } from "../platform/accounts";
+import { type BlobStore, type EmailProvider, EmailRejected, type MalwareScanner, type ScanVerdict } from "../platform/providers";
+import { type ClaimedJob, claimJobs, completeJob, daysBetween, enqueue, failJob, qatarToday, renewJob } from "./queue";
 
 /**
  * The background worker (ADR-005). Everything here is driven by `runOnce(deps, now)`, which tests call
@@ -20,6 +22,8 @@ export interface WorkerDeps {
   store: BlobStore;
   scanner: MalwareScanner;
   email: EmailProvider;
+  /** Absent when no sign-in provider is connected (development): invitations are then not emailed. */
+  accounts?: AccountProvider;
   log: Logger;
 }
 
@@ -27,7 +31,7 @@ export type JobHandler = (deps: WorkerDeps, job: ClaimedJob, now: Date) => Promi
 
 /** A failure whose code is safe to store and log (never a value from the data). */
 export class JobError extends Error {
-  constructor(readonly code: string) {
+  constructor(readonly code: string, /** Retrying cannot help. */ readonly permanent = false) {
     super(code);
   }
 }
@@ -49,9 +53,18 @@ const scanAttachment: JobHandler = async (deps, job, now) => {
     ).rows[0],
   );
   if (!att || att.scan_status !== "pending") return; // already handled: idempotent
-  const data = deps.crypto.decrypt(job.org_id, "attachment", await deps.store.get(att.storage_key), att.storage_key);
-  if (!createHash("sha256").update(data).digest().equals(att.sha256)) throw new JobError("integrity_mismatch");
-  const verdict = await deps.scanner.scan(data);
+  let verdict: ScanVerdict;
+  try {
+    const data = deps.crypto.decrypt(job.org_id, "attachment", await deps.store.get(att.storage_key), att.storage_key);
+    if (!createHash("sha256").update(data).digest().equals(att.sha256)) throw new JobError("integrity_mismatch");
+    verdict = await deps.scanner.scan(data);
+  } catch (e) {
+    // Not scanned means not available. After the last attempt the file is marked as failed, so people know to upload it again.
+    if (job.attempts >= job.max_attempts) {
+      await deps.db.run(org, (c) => c.query("update attachment set scan_status = 'error', scanner = $3, scanned_at = $4 where org_id = $1 and id = $2 and scan_status = 'pending'", [job.org_id, att.id, deps.scanner.name, now]));
+    }
+    throw e instanceof JobError ? e : new JobError("scan_unavailable");
+  }
   await deps.db.run(org, (c) =>
     c.query("update attachment set scan_status = $3, scanner = $4, scanned_at = $5 where org_id = $1 and id = $2 and scan_status = 'pending'", [
       job.org_id,
@@ -69,46 +82,64 @@ const scanAttachment: JobHandler = async (deps, job, now) => {
   });
 };
 
-const sendEmail: JobHandler = async (deps, job, now) => {
-  const emailId = String(job.payload.emailId ?? "");
-  const org = { ...SYSTEM, orgId: job.org_id };
-  const m = await deps.db.run(org, async (c) =>
-    (
-      await c.query<{ id: string; to_address: string; template: string; data: Record<string, string | number | null>; status: string }>(
-        "select id, to_address, template, data, status from email_message where org_id = $1 and id = $2",
-        [job.org_id, emailId],
-      )
-    ).rows[0],
-  );
-  if (!m || m.status === "captured" || m.status === "accepted") return; // idempotent
-  const d = m.data;
+function emailContent(template: string, d: Record<string, string | number | null>): { subject: string; text: string } {
   let subject: string;
   let text: string;
-  if (m.template === "case_update") {
+  if (template === "case_update") {
     // No comment text or amounts in email: the reader opens the case in the app.
     subject = `Update on ${d.refNo}`;
     text = `There is an update (${String(d.event).replace(/_/g, " ")}) on case ${d.refNo}: ${d.title}.\n\nOpen Saqrih One to see the case.`;
+  } else if (template === "renewal_update") {
+    // No free text (note, rejection reason) in email: the reader opens the app.
+    const doc = String(d.documentType ?? "document");
+    if (d.kind === "renewal.reviewed") {
+      subject = `Your ${doc} renewal report was ${d.status}`;
+      text = `Your renewal report for your ${doc} was ${d.status}.
+
+Open Saqrih One to see the details.`;
+    } else {
+      const who = d.employeeName ? ` by ${d.employeeName}${d.staffNo ? ` (${d.staffNo})` : ""}` : "";
+      subject = `Renewal report to review: ${doc}`;
+      text = `A renewal report for a ${doc} was submitted${who}.
+
+Open Saqrih One to review it.`;
+    }
   } else {
     const who = d.employeeName ? ` for ${d.employeeName}${d.staffNo ? ` (${d.staffNo})` : ""}` : "";
     const when = Number(d.daysLeft) < 0 ? `expired on ${d.expiresOn}` : Number(d.daysLeft) === 0 ? `expires today (${d.expiresOn})` : `expires on ${d.expiresOn} (in ${d.daysLeft} days)`;
     subject = `${d.typeName} ${Number(d.daysLeft) < 0 ? "expired" : "expiring"}`;
     text = `The ${d.typeName}${who} ${when}.\n\nOpen Saqrih One to see the record.`;
   }
-  try {
-    // Never a document number in an email (threat T9); the reader follows the app link for details.
-    const r = await deps.email.send({ to: m.to_address, subject, text });
-    await deps.db.run(org, (c) =>
-      c.query("update email_message set status = $3, provider = $4, provider_message_id = $5, sent_at = $6, attempts = attempts + 1, last_error = null where org_id = $1 and id = $2", [
+  return { subject, text };
+}
+
+const sendEmail: JobHandler = async (deps, job, now) => {
+  const emailId = String(job.payload.emailId ?? "");
+  // The row stays locked while sending: a second worker waits, then sees it was sent.
+  const failed = await deps.db.run({ ...SYSTEM, orgId: job.org_id }, async (c): Promise<JobError | undefined> => {
+    const m = (
+      await c.query<{ id: string; to_address: string; template: string; data: Record<string, string | number | null>; status: string }>(
+        "select id, to_address, template, data, status from email_message where org_id = $1 and id = $2 for update",
+        [job.org_id, emailId],
+      )
+    ).rows[0];
+    if (!m || m.status === "captured" || m.status === "accepted") return; // idempotent
+    try {
+      // Never a document number in an email (threat T9); the reader follows the app link for details.
+      const r = await deps.email.send({ id: m.id, to: m.to_address, ...emailContent(m.template, m.data) });
+      await c.query("update email_message set status = $3, provider = $4, provider_message_id = $5, sent_at = $6, attempts = attempts + 1, last_error = null where org_id = $1 and id = $2", [
         job.org_id, m.id, r.status, deps.email.name, r.id, now,
-      ]),
-    );
-  } catch (e) {
-    await deps.db.run(org, (c) =>
-      c.query("update email_message set status = 'failed', attempts = attempts + 1, last_error = 'provider_error' where org_id = $1 and id = $2", [job.org_id, m.id]),
-    );
-    throw e instanceof JobError ? e : new JobError("provider_error");
-  }
+      ]);
+    } catch (e) {
+      const err = emailError(e);
+      await c.query("update email_message set status = 'failed', attempts = attempts + 1, last_error = $3 where org_id = $1 and id = $2", [job.org_id, m.id, err.code]);
+      return err;
+    }
+  });
+  if (failed) throw failed;
 };
+
+const emailError = (e: unknown) => (e instanceof EmailRejected ? new JobError("provider_rejected", true) : new JobError("provider_error"));
 
 /**
  * Notifies the other party of a shared case event. Runs AS the target organisation, so RLS decides what
@@ -148,6 +179,7 @@ const notifyCase: JobHandler = async (deps, job) => {
          on conflict (case_event_id, user_id) do nothing`,
         [target, u.id, eventId, JSON.stringify(data)],
       );
+      if (!(await emailWanted(c, target, u.id, "email_case_updates"))) continue;
       const e = await c.query<{ id: string }>(
         `insert into email_message (org_id, user_id, to_address, template, data, case_event_id) values ($1, $2, $3, 'case_update', $4, $5)
          on conflict (case_event_id, user_id) do nothing returning id`,
@@ -159,10 +191,77 @@ const notifyCase: JobHandler = async (deps, job) => {
   });
 };
 
+/**
+ * M8.2: the email for an in-app renewal notification (report submitted → HR, report decided → the worker).
+ * Made here rather than in the request so the worker's own session never writes to the outbox. Acts as the
+ * recipient, so RLS shows exactly their notification and their preferences.
+ */
+const emailNotification: JobHandler = async (deps, job) => {
+  const notificationId = String(job.payload.notificationId ?? "");
+  const userId = String(job.payload.userId ?? "");
+  await deps.db.run({ userId, orgId: job.org_id }, async (c) => {
+    const n = (
+      await c.query<{ id: string; kind: string; data: Record<string, unknown>; email: string }>(
+        `select n.id, n.kind, n.data, u.email from notification n join app_user u on u.id = n.user_id
+          where n.org_id = $1 and n.id = $2 and n.user_id = $3`,
+        [job.org_id, notificationId, userId],
+      )
+    ).rows[0];
+    if (!n || !n.kind.startsWith("renewal.")) return; // gone, or not an emailed kind
+    if (!(await emailWanted(c, job.org_id, userId, "email_renewals"))) return;
+    // Only what the template uses: never the worker's note or HR's reason.
+    const data = { kind: n.kind, documentType: n.data.documentType ?? null, employeeName: n.data.employeeName ?? null, staffNo: n.data.staffNo ?? null, status: n.data.status ?? null };
+    const e = await c.query<{ id: string }>(
+      `insert into email_message (org_id, user_id, to_address, template, data, notification_id) values ($1, $2, $3, 'renewal_update', $4, $5)
+       on conflict (notification_id) do nothing returning id`,
+      [job.org_id, userId, n.email, JSON.stringify(data), n.id],
+    );
+    const emailId = e.rows[0]?.id;
+    if (emailId) await enqueue(c, job.org_id, "email.send", { emailId }, `email:${emailId}`);
+  });
+};
+
+/** M9.3: an invitation → a sign-in account with an emailed set-up link, or a plain email if they already have one. */
+const inviteMember: JobHandler = async (deps, job) => {
+  if (!deps.accounts) return;
+  const m = await deps.db.run({ ...SYSTEM, orgId: job.org_id }, async (c) =>
+    (
+      await c.query<{ invited_email: string; role_key: string; org_name: string }>(
+        `select m.invited_email, r.key as role_key, o.legal_name as org_name
+           from membership m join role r on r.id = m.role_id join organisation o on o.id = m.org_id
+          where m.org_id = $1 and m.id = $2 and m.user_id is null and m.status = 'invited'`,
+        [job.org_id, String(job.payload.membershipId ?? "")],
+      )
+    ).rows[0],
+  );
+  if (!m) return; // cancelled, or already accepted
+  const needsMfa = MFA_ROLES.includes(m.role_key);
+  const result = await deps.accounts.invite(m.invited_email, needsMfa).catch(() => {
+    throw new JobError("account_provider_error");
+  });
+  if (result === "has_account") {
+    await deps.email
+      .send({ id: job.id, to: m.invited_email, subject: "You have been invited to Saqrih One", text: `${m.org_name} has invited you to its workspace on Saqrih One.\n\nSign in with your usual Saqrih One account to join.` })
+      .catch((e: unknown) => {
+        throw emailError(e);
+      });
+  }
+};
+
+export type EmailCategory = "email_document_expiry" | "email_case_updates" | "email_renewals";
+
+/** No preference row means every email is on. Must run with app.user_id = userId (own-row RLS). */
+export async function emailWanted(c: PoolClient, orgId: string, userId: string, category: EmailCategory): Promise<boolean> {
+  const r = await c.query<{ on: boolean }>(`select ${category} as on from notification_preference where org_id = $1 and user_id = $2`, [orgId, userId]);
+  return r.rows[0]?.on ?? true;
+}
+
 export const DEFAULT_HANDLERS: Record<string, JobHandler> = {
   "attachment.scan": scanAttachment,
   "email.send": sendEmail,
   "case.notify": notifyCase,
+  "notification.email": emailNotification,
+  "member.invite": inviteMember,
 };
 
 // ---------------------------------------------------------------------------
@@ -199,12 +298,21 @@ export async function dispatchReminders(deps: WorkerDeps, now: Date, limit = 200
       }
       const recipients = (
         await c.query<{ id: string; email: string }>(
-          `select distinct u.id, u.email
+          // HR (members who may change documents) and, since M8, the employee the document belongs to when
+          // they use self-service (an active membership linked to their employee record).
+          `select u.id, u.email
              from membership m
              join app_user u on u.id = m.user_id
              join role_permission rp on rp.role_id = m.role_id and rp.permission = $2
-            where m.org_id = $1 and m.status = 'active'`,
-          [r.org_id, REMINDER_RECIPIENT_PERMISSION],
+            where m.org_id = $1 and m.status = 'active'
+           union
+           select u.id, u.email
+             from document d
+             join employee e on e.id = d.employee_id and e.org_id = d.org_id
+             join app_user u on u.id = e.user_id
+             join membership m on m.user_id = u.id and m.org_id = d.org_id and m.status = 'active'
+            where d.org_id = $1 and d.id = $3`,
+          [r.org_id, REMINDER_RECIPIENT_PERMISSION, row.document_id],
         )
       ).rows;
       const data = {
@@ -225,6 +333,7 @@ export async function dispatchReminders(deps: WorkerDeps, now: Date, limit = 200
            on conflict (reminder_id, user_id) do nothing`,
           [r.org_id, u.id, r.id, row.document_id, JSON.stringify(data)],
         );
+        if (!(await emailWanted(c, r.org_id, u.id, "email_document_expiry"))) continue;
         const e = await c.query<{ id: string }>(
           `insert into email_message (org_id, user_id, to_address, template, data, reminder_id) values ($1, $2, $3, 'document_expiry', $4, $5)
            on conflict (reminder_id, user_id) do nothing returning id`,
@@ -250,8 +359,10 @@ export async function dispatchReminders(deps: WorkerDeps, now: Date, limit = 200
 export async function runJobs(deps: WorkerDeps, now: Date, handlers: Record<string, JobHandler> = DEFAULT_HANDLERS, limit = 50) {
   const jobs = await claimJobs(deps.db, now, limit);
   const result = { done: 0, retry: 0, dead: 0 };
+  const started = Date.now();
   for (const job of jobs) {
     const handler = handlers[job.kind];
+    if (!(await renewJob(deps.db, job, new Date(now.getTime() + Date.now() - started)))) continue;
     try {
       if (!handler) throw new JobError("unknown_kind");
       await handler(deps, job, now);
@@ -259,7 +370,7 @@ export async function runJobs(deps: WorkerDeps, now: Date, handlers: Record<stri
       result.done += 1;
     } catch (e) {
       const code = e instanceof JobError ? e.code : "unhandled_error";
-      const r = await failJob(deps.db, job, now, code);
+      const r = await failJob(deps.db, job, now, code, e instanceof JobError && e.permanent);
       result[r] += 1;
       // Ids and codes only: never payload values.
       deps.log.warn({ jobId: job.id, kind: job.kind, attempts: job.attempts, outcome: r, code }, "job failed");

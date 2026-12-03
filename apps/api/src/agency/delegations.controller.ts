@@ -88,7 +88,7 @@ export class DelegationsController {
     summary: "Grant a verified agency access to this company, limited to the given scopes (audited)",
     description:
       "Scopes: employee.basic (names, staff numbers, job titles; no contact details), documents (document records, masked numbers), " +
-      "renewals (renewal cases and the documents they renew), payroll (no payroll data exists yet). Only one active delegation per agency.",
+      "renewals (renewal cases and the documents they renew), payroll (gives no access yet). Only one active delegation per agency.",
     body: delegationCreateSchema,
     responses: {
       201: { description: "Granted", schema: delegationSchema },

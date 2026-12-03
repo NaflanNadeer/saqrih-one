@@ -11,9 +11,9 @@ import { startApp } from "./helpers";
 
 // ADR-002 consequence, enforced: every route is either explicitly public (and on the allowlist), or
 // explicitly auth-only, or sits behind TenantGuard → PermissionGuard with a known permission key.
-const PUBLIC_ALLOWLIST = ["GET /health", "GET /openapi.json", "POST /dev/token"];
+const PUBLIC_ALLOWLIST = ["GET /health", "GET /openapi.json", "POST /dev/token", "POST /auth/session"];
 // /files/:token: the signed link is checked against the caller, then membership and permission live.
-const AUTH_ONLY_ALLOWLIST = ["GET /me", "GET /files/:token"];
+const AUTH_ONLY_ALLOWLIST = ["GET /me", "GET /files/:token", "PUT /auth/session", "DELETE /auth/session"];
 
 let app: INestApplication;
 let http: Awaited<ReturnType<typeof startApp>>["http"];

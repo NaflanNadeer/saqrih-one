@@ -1,6 +1,6 @@
 # ADR-006: Documents, files and application-level encryption
 
-Status: Accepted for M3 (development providers only). **The production storage provider, malware scanner and key management depend on the hosting decision (D3).**
+Status: Accepted for M3 (development providers only). **Production storage, scanning and email are in ADR-020 (M10.1). Key management still depends on the hosting decision (D3).**
 
 ## Context
 Passport and QID numbers and document images are C4 data, and the worst realistic failure is one tenant reading another's identity documents (threats T1, T3). The plan requires:

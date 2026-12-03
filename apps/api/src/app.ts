@@ -7,6 +7,8 @@ import type { Logger } from "pino";
 import { AuditService } from "./audit/audit.service";
 import { DelegationGuard } from "./auth/delegation.guard";
 import { AuthGuard, PermissionGuard, TenantGuard } from "./auth/guards";
+import { OidcProvider, SessionVerifier } from "./auth/oidc";
+import { OidcSettings } from "./auth/session.controller";
 import { DevTokenVerifier, TokenVerifier } from "./auth/token";
 import { DevAuthController } from "./controllers";
 import { DbService } from "./db/db.service";
@@ -15,17 +17,19 @@ import { ATTACHMENT_MAX_BYTES } from "@saqrih/types";
 import { ATTACHMENT_CONTENT_TYPES } from "./documents/documents.controller";
 import { IMPORT_CONTENT_TYPES } from "./imports/imports.controller";
 import { FieldCrypto } from "./platform/crypto";
-import { BlobStore, LocalBlobStore } from "./platform/providers";
+import { BlobStore } from "./platform/providers";
+import { blobStoreFrom } from "./platform/services";
+import { WpsExports } from "./payroll/payroll.controller";
 import { FEATURE_CONTROLLERS, OpenApiController } from "./routes";
 
 export const LOGGER = "PINO_LOGGER";
 
 function buildModule(config: AppConfig, log: Logger): DynamicModule {
   const devAuth = config.DEV_AUTH_ENABLED && config.NODE_ENV !== "production";
-  const verifier = devAuth ? new DevTokenVerifier(config.DEV_AUTH_SECRET as string) : null;
-  if (!verifier) {
-    // ADR-004: production identity provider not chosen yet. Refuse to start without one.
-    throw new Error("No token verifier configured. Enable DEV_AUTH for local use; production auth is pending ADR-004.");
+  const devVerifier = devAuth ? new DevTokenVerifier(config.DEV_AUTH_SECRET as string) : null;
+  const oidc = config.OIDC_ISSUER && config.OIDC_CLIENT_ID ? new OidcProvider(config.OIDC_ISSUER, config.OIDC_CLIENT_ID, config.OIDC_MFA_ACR) : null;
+  if (!devVerifier && !oidc) {
+    throw new Error("No sign-in configured. Set OIDC_ISSUER and OIDC_CLIENT_ID, or enable DEV_AUTH for local use.");
   }
 
   @Module({})
@@ -40,12 +44,14 @@ function buildModule(config: AppConfig, log: Logger): DynamicModule {
     controllers: [...FEATURE_CONTROLLERS, OpenApiController, ...(devAuth ? [DevAuthController] : [])],
     providers: [
       { provide: DbService, useFactory: () => new DbService(config.DATABASE_APP_URL) },
-      { provide: TokenVerifier, useValue: verifier },
-      { provide: DevTokenVerifier, useValue: verifier },
+      { provide: TokenVerifier, useFactory: (db: DbService) => devVerifier ?? new SessionVerifier(db), inject: [DbService] },
+      ...(devVerifier ? [{ provide: DevTokenVerifier, useValue: devVerifier }] : []),
+      { provide: OidcSettings, useValue: new OidcSettings(oidc) },
       { provide: LOGGER, useValue: log },
       { provide: FieldCrypto, useValue: new FieldCrypto(config.DOCUMENT_MASTER_KEY) },
-      // Only the local driver exists in M3 and config refuses it in production (ADR-006).
-      { provide: BlobStore, useValue: new LocalBlobStore(config.STORAGE_DIR) },
+      { provide: BlobStore, useValue: blobStoreFrom(config) },
+      // No bank has accepted a test file yet, so production cannot download one (ADR-021).
+      { provide: WpsExports, useValue: new WpsExports(config.NODE_ENV !== "production") },
       AuditService,
       TenantGuard,
       PermissionGuard,

@@ -1,5 +1,6 @@
-import { Controller, Get, HttpCode, NotFoundException, Param, Post, Query, Req, UseGuards } from "@nestjs/common";
-import { errorResponseSchema, notificationListQuerySchema, notificationSchema } from "@saqrih/validation";
+import { Body, Controller, Get, HttpCode, NotFoundException, Param, Post, Put, Query, Req, UseGuards } from "@nestjs/common";
+import { errorResponseSchema, notificationListQuerySchema, notificationPreferencesSchema, notificationSchema } from "@saqrih/validation";
+import { AuditService } from "../audit/audit.service";
 import { z } from "zod";
 import { PermissionGuard, RequirePermission, TenantGuard } from "../auth/guards";
 import { DbService } from "../db/db.service";
@@ -9,7 +10,7 @@ import { ApiDoc } from "../openapi/api-doc";
 
 interface NotificationRow {
   id: string;
-  kind: "document.expiry" | "case.update";
+  kind: "document.expiry" | "case.update" | "renewal.submitted" | "renewal.reviewed";
   document_id: string | null;
   data: Record<string, unknown>;
   created_at: Date;
@@ -25,11 +26,65 @@ const toNotification = (r: NotificationRow) => ({
   readAt: r.read_at?.toISOString() ?? null,
 });
 
+interface PreferenceRow {
+  email_document_expiry: boolean;
+  email_case_updates: boolean;
+  email_renewals: boolean;
+}
+const PREF_SELECT = "select email_document_expiry, email_case_updates, email_renewals from notification_preference where org_id = $1 and user_id = $2";
+const toPreferences = (r?: PreferenceRow) => ({
+  emailDocumentExpiry: r?.email_document_expiry ?? true,
+  emailCaseUpdates: r?.email_case_updates ?? true,
+  emailRenewals: r?.email_renewals ?? true,
+});
+
 /** The caller's own in-app notifications in the selected organisation. RLS also filters by user. */
 @Controller("orgs/:orgId/notifications")
 @UseGuards(TenantGuard, PermissionGuard)
 export class NotificationsController {
-  constructor(private readonly db: DbService) {}
+  constructor(
+    private readonly db: DbService,
+    private readonly audit: AuditService,
+  ) {}
+
+  @Get("preferences")
+  @RequirePermission("org.read")
+  @ApiDoc({
+    tag: "notifications",
+    summary: "My email preferences in this organisation (no saved row means every email is on)",
+    responses: { 200: { description: "OK", schema: notificationPreferencesSchema } },
+  })
+  async getPreferences(@Req() req: AppRequest) {
+    const t = requireTenant(req);
+    return this.db.run(t, async (c) => toPreferences((await c.query<PreferenceRow>(`${PREF_SELECT}`, [t.orgId, t.userId])).rows[0]));
+  }
+
+  @Put("preferences")
+  @RequirePermission("org.read")
+  @ApiDoc({
+    tag: "notifications",
+    summary: "Set my email preferences in this organisation",
+    body: notificationPreferencesSchema,
+    responses: { 200: { description: "OK", schema: notificationPreferencesSchema }, 400: { description: "Invalid body", schema: errorResponseSchema } },
+  })
+  async putPreferences(@Req() req: AppRequest, @Body() body: unknown) {
+    const t = requireTenant(req);
+    const p = parseInput(notificationPreferencesSchema, body);
+    const row = await this.db.run(t, async (c) => {
+      await c.query(
+        `insert into notification_preference (org_id, user_id, email_document_expiry, email_case_updates, email_renewals) values ($1, $2, $3, $4, $5)
+         on conflict (org_id, user_id) do update set email_document_expiry = excluded.email_document_expiry,
+           email_case_updates = excluded.email_case_updates, email_renewals = excluded.email_renewals, updated_at = now()`,
+        [t.orgId, t.userId, p.emailDocumentExpiry, p.emailCaseUpdates, p.emailRenewals],
+      );
+      return (await c.query<PreferenceRow>(PREF_SELECT, [t.orgId, t.userId])).rows[0];
+    });
+    await this.audit.record({
+      actorUserId: t.userId, orgId: t.orgId, action: "notification.preferences_update", resourceType: "notification_preference",
+      resourceId: t.userId, outcome: "allowed", requestId: t.requestId,
+    });
+    return toPreferences(row);
+  }
 
   @Get()
   @RequirePermission("org.read")

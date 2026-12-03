@@ -58,6 +58,12 @@ export class ApiError extends Error {
   }
 }
 
+/** 401: the session is over, or this role needs multi-factor sign-in. */
+async function signInAgain(res: Response): Promise<never> {
+  const body = (await res.json().catch(() => ({}))) as { error?: string };
+  redirect(body.error === "mfa_required" ? "/sign-in?error=mfa_required" : "/sign-in?expired=1");
+}
+
 export async function sessionToken(): Promise<string | undefined> {
   return (await cookies()).get(SESSION_COOKIE)?.value;
 }
@@ -75,12 +81,12 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
     body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
     cache: "no-store",
   });
-  if (res.status === 401) redirect("/sign-in?expired=1");
+  if (res.status === 401) await signInAgain(res);
   if (!res.ok) {
     const body = (await res.json().catch(() => ({}))) as { error?: string };
     throw new ApiError(res.status, body.error ?? "error");
   }
-  return (await res.json()) as T;
+  return (res.status === 204 ? undefined : await res.json()) as T;
 }
 
 /** Fetches a raw API response (CSV downloads). Same auth rules as api(). */
@@ -88,7 +94,7 @@ export async function apiRaw(path: string): Promise<Response> {
   const token = await sessionToken();
   if (!token) redirect("/sign-in");
   const res = await fetch(`${config.apiUrl}${path}`, { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" });
-  if (res.status === 401) redirect("/sign-in?expired=1");
+  if (res.status === 401) await signInAgain(res);
   return res;
 }
 
@@ -102,7 +108,7 @@ export async function apiUpload<T>(path: string, file: File, contentType: string
     body: Buffer.from(await file.arrayBuffer()),
     cache: "no-store",
   });
-  if (res.status === 401) redirect("/sign-in?expired=1");
+  if (res.status === 401) await signInAgain(res);
   if (!res.ok) {
     const body = (await res.json().catch(() => ({}))) as { error?: string; code?: string };
     throw new ApiError(res.status, body.code ?? body.error ?? "error");
