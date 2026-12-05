@@ -7,12 +7,13 @@ import type { VerifiedToken } from "../auth/token";
 export interface AppRequest extends Request {
   requestId: string;
   auth?: VerifiedToken;
-  tenant?: TenantContext & { roleKey: string };
+  /** blocked: permissions the role has but the organisation's plan does not include (M15.2). */
+  tenant?: TenantContext & { roleKey: string; blocked?: ReadonlySet<Permission> };
   /** Set by DelegationGuard on agency routes about a client. */
   delegation?: ActiveDelegation;
 }
 
-export function requireTenant(req: AppRequest): TenantContext & { roleKey: string } {
+export function requireTenant(req: AppRequest): TenantContext & { roleKey: string; blocked?: ReadonlySet<Permission> } {
   if (!req.tenant) throw new Error("tenant context missing: route is not behind TenantGuard");
   return req.tenant;
 }

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { type WpsEmployer, type WpsRecord, buildSif, checkWps, isQatarIban, wpsExtraIncome, wpsNet } from "./wps";
+import { type WpsEmployer, type WpsRecord, buildSif, checkSifFile, checkWps, isQatarIban, wpsExtraIncome, wpsNet } from "./wps";
 
 /** A synthetic IBAN with a correct checksum. */
 function iban(bank: string, account: string): string {
@@ -87,4 +87,14 @@ test("finds each problem a bank would reject", () => {
   assert.deepEqual(checkWps(employer, [base, { ...base, ref: "2" }]).map((i) => `${i.ref}:${i.code}`), ["2:duplicate_person", "2:duplicate_account"]);
   assert.deepEqual(checkWps({ ...employer, payerBank: "HSB" }, []).map((i) => i.code), ["payer_bank", "payer_iban_bank", "no_records"]);
   assert.throws(() => buildSif(employer, [{ ...base, qid: "1" }], "2026-12-04T09:05"), /qid/);
+});
+
+test("the public checker: a file made here passes; layout, totals and records are each explained", () => {
+  const file = buildSif(employer, [base, { ...base, ref: "2", qid: "27822001002", account: "693123457", basic: 250050, housing: 50000 }], "2026-12-01T09:30").content;
+  const ok = checkSifFile(file);
+  assert.deepEqual([ok.records, ok.total, ok.month, ok.issues], [2, 400050, "2026-11", []]);
+  const bad = file.replace(",4000.50,2,1\r\n", ",4000.00,3,1\r\n").replace("Sample Person", "Sample").replace("3000.50,2500.50", "3000.50,2500.00");
+  const codes = checkSifFile(bad).issues.map((i) => `${i.ref}:${i.code}`);
+  for (const c of ["2:sif_total", "2:sif_count", "4:name_one_word", "5:sif_net"]) assert.ok(codes.includes(c), `${c} in ${codes}`);
+  assert.deepEqual(checkSifFile("hello").issues.map((i) => i.code), ["sif_header", "sif_columns"]);
 });

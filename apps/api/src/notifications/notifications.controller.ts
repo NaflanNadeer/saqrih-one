@@ -10,7 +10,7 @@ import { ApiDoc } from "../openapi/api-doc";
 
 interface NotificationRow {
   id: string;
-  kind: "document.expiry" | "case.update" | "renewal.submitted" | "renewal.reviewed";
+  kind: "document.expiry" | "case.update" | "renewal.submitted" | "renewal.reviewed" | "leave.requested" | "leave.decided" | "request.update";
   document_id: string | null;
   data: Record<string, unknown>;
   created_at: Date;

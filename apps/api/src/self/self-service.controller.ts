@@ -16,7 +16,7 @@ import {
   UnsupportedMediaTypeException,
   UseGuards,
 } from "@nestjs/common";
-import { ATTACHMENT_MAX_BYTES } from "@saqrih/types";
+import { ATTACHMENT_MAX_BYTES, type Permission } from "@saqrih/types";
 import {
   errorResponseSchema,
   renewalListQuerySchema,
@@ -92,12 +92,12 @@ const toSubmission = (r: SubmissionRow) => ({
   file: r.file_id ? { attachmentId: r.file_id, scanStatus: r.file_status!, contentType: r.file_type!, sizeBytes: r.file_size! } : null,
 });
 
-/** Active members who may change documents: they review renewal reports. */
-async function reviewers(c: PoolClient, orgId: string): Promise<string[]> {
+/** Active members whose role has a permission, to notify them. */
+export async function membersWith(c: PoolClient, orgId: string, permission: Permission): Promise<string[]> {
   const r = await c.query<{ id: string }>(
-    `select distinct m.user_id as id from membership m join role_permission rp on rp.role_id = m.role_id and rp.permission = 'document.write'
+    `select distinct m.user_id as id from membership m join role_permission rp on rp.role_id = m.role_id and rp.permission = $2
       where m.org_id = $1 and m.status = 'active' and m.user_id is not null`,
-    [orgId],
+    [orgId, permission],
   );
   return r.rows.map((x) => x.id);
 }
@@ -275,7 +275,7 @@ export class SelfController {
           [id, t.orgId, docId, d.employee_id, t.userId, input.newExpiresOn, input.note ?? null],
         );
         const s = (await c.query<SubmissionRow>(`${SUBMISSION_SELECT} where rs.org_id = $1 and rs.id = $2`, [t.orgId, id])).rows[0]!;
-        await notify(c, t.orgId, await reviewers(c, t.orgId), "renewal.submitted", s);
+        await notify(c, t.orgId, await membersWith(c, t.orgId, "document.write"), "renewal.submitted", s);
         return s;
       })
       .catch((e: unknown) => {

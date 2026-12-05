@@ -1,3 +1,4 @@
+import { PaymentWebhookSecret } from "./billing/billing.controller";
 import "reflect-metadata";
 import { type DynamicModule, type INestApplication, MiddlewareConsumer, Module, NestModule } from "@nestjs/common";
 import type { NestExpressApplication } from "@nestjs/platform-express";
@@ -27,7 +28,7 @@ export const LOGGER = "PINO_LOGGER";
 function buildModule(config: AppConfig, log: Logger): DynamicModule {
   const devAuth = config.DEV_AUTH_ENABLED && config.NODE_ENV !== "production";
   const devVerifier = devAuth ? new DevTokenVerifier(config.DEV_AUTH_SECRET as string) : null;
-  const oidc = config.OIDC_ISSUER && config.OIDC_CLIENT_ID ? new OidcProvider(config.OIDC_ISSUER, config.OIDC_CLIENT_ID, config.OIDC_MFA_ACR) : null;
+  const oidc = config.OIDC_ISSUER && config.OIDC_CLIENT_ID ? new OidcProvider(config.OIDC_ISSUER, [config.OIDC_CLIENT_ID, ...(config.OIDC_MOBILE_CLIENT_ID ? [config.OIDC_MOBILE_CLIENT_ID] : [])], config.OIDC_MFA_ACR) : null;
   if (!devVerifier && !oidc) {
     throw new Error("No sign-in configured. Set OIDC_ISSUER and OIDC_CLIENT_ID, or enable DEV_AUTH for local use.");
   }
@@ -52,6 +53,8 @@ function buildModule(config: AppConfig, log: Logger): DynamicModule {
       { provide: BlobStore, useValue: blobStoreFrom(config) },
       // No bank has accepted a test file yet, so production cannot download one (ADR-021).
       { provide: WpsExports, useValue: new WpsExports(config.NODE_ENV !== "production") },
+      // A payment gateway's webhook exists only once its secret is configured (M15.1).
+      { provide: PaymentWebhookSecret, useValue: new PaymentWebhookSecret(config.PAYMENT_WEBHOOK_SECRET ?? null) },
       AuditService,
       TenantGuard,
       PermissionGuard,
@@ -64,7 +67,7 @@ function buildModule(config: AppConfig, log: Logger): DynamicModule {
 }
 
 export async function createApp(config: AppConfig, log: Logger): Promise<INestApplication> {
-  const app = await NestFactory.create<NestExpressApplication>(buildModule(config, log), { logger: false, bodyParser: true });
+  const app = await NestFactory.create<NestExpressApplication>(buildModule(config, log), { logger: false, bodyParser: true, rawBody: true });
   // Spreadsheet and attachment uploads arrive as the raw body; each route enforces its own size limit
   // (imports 5 MB, attachments 10 MB). JSON bodies keep the default 100 kB limit.
   app.useBodyParser("raw", { type: [...new Set([...IMPORT_CONTENT_TYPES, ...ATTACHMENT_CONTENT_TYPES])], limit: ATTACHMENT_MAX_BYTES });

@@ -12,10 +12,11 @@ interface Line {
 }
 interface Payroll {
   id: string; month: string; approved: boolean; canApprove: boolean; downloadsEnabled: boolean; total: number; fingerprint: string;
+  previous: { month: string; total: number; stopped: string[] } | null;
   lines: Line[];
   missing: { employeeId: string; staffNo: string; fullName: string }[];
   issues: { employeeId: string | null; level: "error" | "warning"; code: string }[];
-  files: { id: string; fileName: string; records: number; total: number; approvedBy: string; approvedAt: string; downloadedAt: string | null; withdrawnAt: string | null }[];
+  files: { id: string; fileName: string; records: number; total: number; approvedBy: string; approvedAt: string; downloadedAt: string | null; publishedAt: string | null; withdrawnAt: string | null }[];
 }
 const AMOUNTS = ["basic", "housing", "food", "transport", "overtime", "otherIncome", "deductions"] as const;
 
@@ -168,7 +169,13 @@ export default async function PayrollPage({ params, searchParams }: { params: Pr
         </table>
         <p>
           {t("total")}: <strong>QAR {money(p.total)}</strong>
+          {p.previous ? ` (${p.previous.month}: QAR ${money(p.previous.total)})` : ""}
         </p>
+        {p.previous && p.previous.stopped.length > 0 ? (
+          <p>
+            {t("payStopped", { month: p.previous.month })} {p.previous.stopped.join(" · ")}
+          </p>
+        ) : null}
       </section>
 
       <section>
@@ -185,6 +192,14 @@ export default async function PayrollPage({ params, searchParams }: { params: Pr
         {approver && p.approved ? (
           <Row>
             {p.downloadsEnabled ? <a href={`/files/payroll/${p.id}`}>{t("wpsDownload")}</a> : <span>{t("e_wps_export_disabled")}</span>}
+            {p.files.some((f) => !f.withdrawnAt && f.publishedAt) ? (
+              <span>{t("payslipsPublished")}</span>
+            ) : (
+              <PostForm action="/actions/payroll/publish" back={back}>
+                <input type="hidden" name="id" value={p.id} />
+                <button className="secondary">{t("payslipsPublish")}</button>
+              </PostForm>
+            )}
             <PostForm action="/actions/payroll/reopen" back={back}>
               <input type="hidden" name="id" value={p.id} />
               <button className="secondary">{t("payrollReopen")}</button>

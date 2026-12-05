@@ -104,8 +104,8 @@ test("a worker lands on their own documents; the menu offers nothing else; compa
   const e = s.employees.find((x) => x.id === link.employeeId);
   assert.ok(my.body.includes(e.fullName) && my.body.includes(e.staffNo));
   const nav = my.body.match(/<nav[^>]*>(.*?)<\/nav>/s)[1];
-  assert.deepEqual([...nav.matchAll(/href="([^"]+)"/g)].map((m) => m[1]), ["/my", "/notifications", "/tools"]);
-  for (const p of ["/employees", "/documents", "/settings/members", "/renewals"]) {
+  assert.deepEqual([...nav.matchAll(/href="([^"]+)"/g)].map((m) => m[1]), ["/my", "/my/requests", "/my/leave", "/my/attendance", "/my/payslips", "/announcements", "/notifications", "/tools"]);
+  for (const p of ["/employees", "/documents", "/settings/members", "/renewals", "/payroll", "/leave", "/requests"]) {
     const r = await html(p, c);
     assert.ok(r.body.includes("You do not have permission") || r.status === 404, `${p}: ${r.status}`);
     const other = s.employees.find((x) => x.id === s.selfLinks[1].employeeId);
@@ -237,4 +237,119 @@ test("accessibility: axe finds no violations on the worker and HR self-service p
     assert.deepEqual([p, Array.from(result.violations, (v) => `${v.id} (${v.nodes.length})`)], [p, []]);
     dom.window.close();
   }
+});
+
+test("a worker sees their own payslip once the company publishes it", async () => {
+  const employee = s.selfLinks[0].employeeId;
+  const other = s.selfLinks[1].employeeId;
+  const back = "/payroll";
+  const hr = await cookieOf(userOf("A", "hr_manager").id, org("A"));
+  const finance = await cookieOf(userOf("A", "finance").id, org("A"));
+  for (const [id, basic, account, qid] of [[employee, "4321", "11112222", "29911111111"], [other, "8765", "33334444", "29922222222"]]) {
+    await post("/actions/payroll/pay", hr, { id, basic, housing: "0", food: "0", transport: "0", bank: "QNB", account, back });
+    await post("/actions/documents/create", hr, { typeId: "0d0c0000-0000-7000-8000-000000000001", employeeId: id, number: qid, expiresOn: "2039-01-01", back });
+  }
+  await post("/actions/payroll/employer", hr, { employerEid: "12345678", payerEid: "12345678", payerBank: "QNB", payerIban: "QA50QNBA000000000000000900100", back });
+  const id = (await post("/actions/payroll/create", hr, { month: "2026-11", back })).headers.get("location").match(/[0-9a-f-]{36}/)[0];
+  const fingerprint = (await html(`/payroll/${id}`, finance)).body.match(/name="fingerprint" value="([^"]+)"/)[1];
+  await post("/actions/payroll/approve", finance, { id, fingerprint, back });
+  assert.ok((await html("/my/payslips", await worker())).body.includes("Nothing here yet."));
+  await post("/actions/payroll/publish", finance, { id, back });
+  const mine = (await html("/my/payslips", await worker())).body;
+  assert.ok(mine.includes("2026-11") && mine.includes("4321.00") && !mine.includes("8765"));
+});
+
+test("a worker asks for leave with a form, HR approves it, and both see the result", async () => {
+  const c = await worker();
+  const h = await hr();
+  const employeeId = s.selfLinks[0].employeeId;
+  const ask = { type: "annual", startsOn: inDays(30), endsOn: inDays(32), note: "Family visit", back: "/my/leave" };
+  assert.equal((await post("/actions/self/leave", c, ask)).headers.get("location"), "/my/leave?flash=saved");
+  assert.equal((await post("/actions/self/leave", c, ask)).headers.get("location"), "/my/leave?error=leave_overlap");
+  assert.ok((await html("/my/leave", c)).body.includes("Waiting for HR"));
+  assert.ok((await html("/notifications", h)).body.includes("asked for leave"));
+  assert.equal((await post("/actions/leave/balance", h, { employeeId, days: "12", asOf: today, contractDays: "", back: "/leave" })).headers.get("location"), "/leave?flash=saved");
+  const list = (await html("/leave", h)).body;
+  assert.ok(list.includes("Family visit") && list.includes("Annual leave left: 12 days"));
+  const id = list.match(/name="id" value="([^"]+)"/)[1];
+  await post("/actions/leave/decide", h, { id, status: "approved", reason: "", back: "/leave" });
+  assert.ok((await html("/my/leave", c)).body.includes("Annual leave left: 9 days"));
+  assert.ok((await html("/notifications", c)).body.includes("was approved"));
+  assert.ok((await html(`/employees/${employeeId}`, h)).body.includes("Family visit"));
+  assert.ok(!(await html("/my/leave", await worker(1))).body.includes("Family visit"));
+});
+
+test("a worker asks for a certificate, HR attaches it and closes the request, and the worker downloads it", async () => {
+  const c = await worker();
+  const h = await hr();
+  const send = (path, cookie, fields, text) => {
+    const fd = new FormData();
+    for (const [k, v] of Object.entries(fields)) fd.append(k, v);
+    if (text) fd.append("file", new Blob([text], { type: "application/pdf" }), "letter.pdf");
+    return fetch(`${WEB}${path}`, { method: "POST", redirect: "manual", headers: { cookie, origin: WEB }, body: fd });
+  };
+  const PDF = "%PDF-1.4\n%salary letter\n%%EOF\n";
+  const sent = (await send("/actions/self/request", c, { type: "salary_certificate", text: "For my bank", urgent: "true", back: "/my/requests" })).headers.get("location");
+  const id = sent.match(/^\/my\/requests\/([0-9a-f-]{36})\?flash=saved$/)[1];
+  assert.ok((await html("/requests", h)).body.includes(`/requests/${id}`));
+  assert.ok((await html("/notifications", h)).body.includes("Request update: Salary certificate"));
+  assert.equal((await send("/actions/requests/reply", h, { id, text: "", back: `/requests/${id}` })).headers.get("location"), `/requests/${id}?error=invalid_body`);
+  const page = (await html(`/requests/${id}`, h)).body;
+  assert.ok(page.includes(`/files/request/${id}/letter`) && page.includes("/actions/requests/letter"));
+  const letter = await fetch(`${WEB}/files/request/${id}/letter`, { headers: { cookie: h }, redirect: "manual" });
+  if (letter.status === 200) assert.ok((await letter.text()).startsWith("%PDF-"));
+  else assert.equal(letter.headers.get("location"), `/requests/${id}?error=letter_incomplete`);
+  assert.equal((await fetch(`${WEB}/files/request/${id}/letter`, { headers: { cookie: c } })).status, 403);
+  await send("/actions/requests/reply", h, { id, text: "Here it is", back: `/requests/${id}` }, PDF);
+  await post("/actions/requests/status", h, { id, status: "done", dueOn: "", text: "", back: `/requests/${id}` });
+  let file;
+  for (let i = 0; i < 60 && !file; i += 1) {
+    file = (await html(`/my/requests/${id}`, c)).body.match(/href="(\/files\/request\/[^"]+)"/)?.[1];
+    if (!file) await new Promise((r) => setTimeout(r, 250));
+  }
+  assert.ok(file, "the scanned letter is offered");
+  const mine = (await html(`/my/requests/${id}`, c)).body;
+  assert.ok(mine.includes("Here it is") && mine.includes("Finished") && !mine.includes("/actions/self/requestReply"));
+  assert.equal(await (await fetch(`${WEB}${file}`, { headers: { cookie: c } })).text(), PDF);
+  assert.equal((await fetch(`${WEB}${file}`, { headers: { cookie: await worker(1) } })).status, 404);
+});
+
+test("HR publishes an announcement, a worker confirms reading it, and HR sees who did", async () => {
+  const c = await worker();
+  const h = await hr();
+  assert.ok(!(await html("/announcements", c)).body.includes("/actions/announcements/publish"));
+  const sent = await post("/actions/announcements/publish", h, { title: "Summer hours", body: "Start at 6:00", needsAck: "true", back: "/announcements" });
+  assert.equal(sent.headers.get("location"), "/announcements?flash=saved");
+  assert.ok((await html("/notifications", c)).body.includes("please read and confirm"));
+  const page = (await html("/announcements", c)).body;
+  assert.ok(page.includes("Start at 6:00"));
+  const id = page.match(/name="id" value="([0-9a-f-]{36})"/)[1];
+  await post("/actions/announcements/read", c, { id, back: "/announcements" });
+  assert.ok((await html("/announcements", c)).body.includes("Read and confirmed"));
+  const seen = (await html(`/announcements?readers=${id}`, h)).body;
+  assert.ok(/1 of \d+ people confirmed/.test(seen) && seen.includes("Not confirmed yet"));
+  await post("/actions/announcements/withdraw", h, { id, back: "/announcements" });
+  assert.ok(!(await html("/announcements", c)).body.includes("Summer hours"));
+});
+
+test("a worker clocks in and out, and HR sees the time, corrects it with a reason and approves the month", async () => {
+  const c = await worker();
+  const h = await hr();
+  assert.ok((await html("/my/attendance", c)).body.includes("/actions/self/clockIn"));
+  assert.equal((await post("/actions/self/clockIn", c, { back: "/my/attendance" })).headers.get("location"), "/my/attendance?flash=saved");
+  assert.equal((await post("/actions/self/clockIn", c, { back: "/my/attendance" })).headers.get("location"), "/my/attendance?error=already_clocked_in");
+  await post("/actions/self/clockOut", c, { back: "/my/attendance" });
+  const list = (await html("/attendance", h)).body;
+  const row = list.split("<tr").find((r) => r.includes("<td>1</td>") && r.includes('href="/attendance/'));
+  const link = row.match(/href="(\/attendance\/[0-9a-f-]{36}\?month=[0-9-]+)"/)[1];
+  const page = (await html(link, h)).body;
+  const [, employeeId, month] = link.match(/attendance\/([0-9a-f-]{36})\?month=([0-9-]+)/);
+  const id = page.match(/name="id" value="([0-9a-f-]{36})"/)[1];
+  const day = new Date(Date.now() + 3 * 3_600_000 - 86_400_000).toISOString().slice(0, 10);
+  const fixed = await post("/actions/attendance/correct", h, { id, startsAt: `${day}T07:00`, endsAt: `${day}T17:30`, reason: "Forgot to clock in", back: link });
+  assert.match(fixed.headers.get("location"), /flash=saved|error=month_approved/);
+  await post("/actions/attendance/approve", h, { employeeId, month, back: link });
+  assert.ok((await html(link, h)).body.includes("/actions/attendance/reopen"));
+  await post("/actions/attendance/reopen", h, { employeeId, month, back: link });
+  for (const p of ["/attendance", link]) assert.equal((await fetch(`${WEB}${p}`, { headers: { cookie: c } })).status === 200 && (await html(p, c)).body.includes("/actions/attendance/"), false);
 });

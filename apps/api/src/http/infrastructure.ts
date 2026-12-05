@@ -72,6 +72,10 @@ export class ErrorFilter implements ExceptionFilter {
       // ({ message, error: "Bad Request", statusCode }) can quote request content in `message`.
       const own = typeof r === "object" && r !== null && /^[a-z][a-z_]*$/.test(String((r as { error?: unknown }).error ?? ""));
       body = own ? (r as Record<string, unknown>) : { error: defaultCode(status) };
+    } else if (isRuleError(exception)) {
+      // A business rule enforced in the database (raise ... 'saqrih:<code>'), e.g. the plan's employee limit.
+      status = 409;
+      body = { error: exception.message.slice("saqrih:".length) };
     } else if (isClientHttpError(exception)) {
       // body-parser errors (oversized body, malformed JSON) are http-errors, not Nest exceptions.
       status = exception.status;
@@ -107,4 +111,10 @@ const BODY_PARSER_CODES: Record<string, string> = {
 function isClientHttpError(e: unknown): e is { status: number; type?: string } {
   const x = e as { status?: unknown; expose?: unknown };
   return typeof x?.status === "number" && x.status >= 400 && x.status < 500 && x.expose === true;
+}
+
+/** A PostgreSQL error raised by one of our own rules: SQLSTATE P0001 with a message "saqrih:<snake_case_code>". */
+function isRuleError(e: unknown): e is { message: string } {
+  const x = e as { code?: unknown; message?: unknown };
+  return x?.code === "P0001" && typeof x.message === "string" && /^saqrih:[a-z][a-z_]*$/.test(x.message);
 }

@@ -42,13 +42,13 @@ export function sameOrigin(req: Request): boolean {
  * Runs a form action: origin check → handler → redirect back with ?flash= or ?error=. A handler may
  * return { to } to land on another same-site page (e.g. the record it just created).
  */
-export async function formAction(req: Request, handler: (form: FormData) => Promise<string | { to: string } | void>): Promise<Response> {
+export async function formAction(req: Request, handler: (form: FormData) => Promise<string | { to: string; error?: string } | void>): Promise<Response> {
   if (!sameOrigin(req)) return new Response("Forbidden", { status: 403 });
   const form = await req.formData();
   const back = safeBack(form.get("back"));
   try {
     const result = await handler(form);
-    if (result && typeof result === "object") return seeOther(withParam(safeBack(result.to, back), "flash", "saved"));
+    if (result && typeof result === "object") return seeOther(withParam(safeBack(result.to, back), result.error ? "error" : "flash", result.error ?? "saved"));
     return seeOther(withParam(back, "flash", result ?? "saved"));
   } catch (e) {
     if (e instanceof ApiError) return seeOther(withParam(back, "error", e.code));

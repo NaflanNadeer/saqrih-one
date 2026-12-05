@@ -11,7 +11,13 @@ import { FilesController } from "./documents/files.controller";
 import { EmployeeImportsController } from "./imports/imports.controller";
 import { NotificationsController } from "./notifications/notifications.controller";
 import { ApiDoc } from "./openapi/api-doc";
+import { LeaveController } from "./leave/leave.controller";
 import { PayrollController } from "./payroll/payroll.controller";
+import { BillingController, PaymentWebhookController, PlatformBillingController } from "./billing/billing.controller";
+import { InsightsController } from "./insights/insights.controller";
+import { AttendanceController } from "./attendance/attendance.controller";
+import { AnnouncementsController } from "./announcements/announcements.controller";
+import { StaffRequestsController } from "./requests/requests.controller";
 import { PlatformController, SupportAccessController, SupportRequestsController } from "./platform/platform.controller";
 import { buildOpenApi } from "./openapi/generate";
 import { RenewalSubmissionsController, SelfController, SelfServiceAccessController } from "./self/self-service.controller";
@@ -43,6 +49,14 @@ export const FEATURE_CONTROLLERS: Type[] = [
   RenewalSubmissionsController,
   SelfServiceAccessController,
   PayrollController,
+  LeaveController,
+  StaffRequestsController,
+  AnnouncementsController,
+  AttendanceController,
+  InsightsController,
+  BillingController,
+  PlatformBillingController,
+  PaymentWebhookController,
 ];
 
 @Controller()

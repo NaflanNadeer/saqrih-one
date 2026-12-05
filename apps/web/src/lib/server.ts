@@ -132,6 +132,8 @@ export interface Workspace {
   kind: "company" | "agency" | "platform";
   name: string;
   role: string;
+  /** What the organisation's plan includes (M15.2). */
+  features?: string[];
 }
 export interface Me {
   user: { id: string; displayName: string } | null;

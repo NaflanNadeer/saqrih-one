@@ -25,3 +25,9 @@ Ask the bank about all four when testing the first file.
 ## Consequences
 - A company needs at least two people with payroll access.
 - The list of banks is from 2021, and some have merged since. A mismatch between a bank and its IBAN is a warning, not an error.
+
+## Added in M11.2
+- **Salary import saves every row or none, and the file isn't stored.** It accepts IBANs only: spreadsheets drop the leading zeros of plain account numbers.
+- **Unchanged rows are not edits**, so uploading the sheet untouched doesn't stop someone approving.
+- **A payroll is compared with the latest earlier approved file**, not with the current salary records. A changed bank account shows as a warning before approval.
+- **Payslips need a separate "publish" step.** Workers read them through one database function, `app_my_payslips()`. The payroll tables stay closed to them.

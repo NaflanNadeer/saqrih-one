@@ -303,3 +303,27 @@ test("forms are offered only to roles that can use them", async () => {
   const hr = await html("/settings/requirements", await cookieFor("A", "hr_manager"));
   assert.match(hr.body, /action="\/actions\/requirements\/add"/);
 });
+
+test("the dashboard shows each role only its own work, and monthly reports follow the same permissions", async () => {
+  const hr = await cookieFor("A", "hr_manager");
+  const home = (await html("/home", hr)).body;
+  for (const href of ["/requests", "/leave", "/attendance", "/payroll"]) assert.ok(home.includes(`href="${href}"`), href);
+  const fin = (await html("/home", await cookieFor("A", "finance"))).body;
+  assert.ok(fin.includes("Payroll for") && !fin.includes("Open requests"));
+  const month = new Date(Date.now() + 3 * 3_600_000).toISOString().slice(0, 7);
+  const csv = await page(`/reports/monthly/headcount?month=${month}`, hr);
+  assert.equal(csv.status, 200);
+  assert.ok((await csv.text()).includes("Branch,Department,Active"));
+  assert.equal((await page(`/reports/monthly/leave?month=${month}`, await cookieFor("A", "finance"))).status, 403);
+  assert.equal((await page(`/reports/monthly/salaries?month=${month}`, hr)).status, 404);
+  assert.ok((await html("/reports", hr)).body.includes(`/reports/monthly/attendance?month=${month}`));
+});
+
+test("billing: the company admin sees the plan page, HR does not; Saqrih staff see subscriptions", async () => {
+  const admin = (await html("/settings/billing", await cookieFor("A", "company_admin"))).body;
+  assert.ok(admin.includes("Pilot account without a plan") && admin.includes("/actions/billing/start"));
+  assert.ok((await html("/settings/billing", await cookieFor("A", "hr_manager"))).body.includes("You do not have permission"));
+  const staff = (await html("/platform/billing", await cookieFor("P", "platform_admin"))).body;
+  assert.ok(staff.includes("/actions/platformBilling/discount"));
+  assert.equal((await page("/files/invoice/00000000-0000-7000-8000-000000000000", await cookieFor("A", "company_admin"))).status, 404);
+});

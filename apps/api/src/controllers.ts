@@ -75,8 +75,8 @@ export class MeController {
         "select id, display_name from app_user where id = $1",
         [auth.userId],
       );
-      const ws = await c.query<{ org_id: string; kind: string; legal_name: string; role_key: string }>(
-        `select o.id as org_id, o.kind, o.legal_name, r.key as role_key
+      const ws = await c.query<{ org_id: string; kind: string; legal_name: string; role_key: string; features: string[] }>(
+        `select o.id as org_id, o.kind, o.legal_name, r.key as role_key, app_org_features(o.id) as features
            from membership m join organisation o on o.id = m.org_id join role r on r.id = m.role_id
           where m.user_id = $1 and m.status = 'active'
           order by o.legal_name`,
@@ -86,7 +86,7 @@ export class MeController {
       return {
         user: u ? { id: u.id, displayName: u.display_name } : null,
         activeOrgId: auth.orgId,
-        workspaces: ws.rows.map((w) => ({ orgId: w.org_id, kind: w.kind, name: w.legal_name, role: w.role_key })),
+        workspaces: ws.rows.map((w) => ({ orgId: w.org_id, kind: w.kind, name: w.legal_name, role: w.role_key, features: w.features })),
       };
     });
   }
@@ -170,8 +170,9 @@ export class OrgsController {
     const allowedKinds = ROLE_ORG_KINDS[role.key as BuiltInRoleKey];
     if (role.built_in && (!kind || !allowedKinds?.includes(kind))) throw new BadRequestException({ error: "role_not_allowed" });
 
-    // No privilege escalation: the invitee's role may not hold a permission the inviter lacks.
-    if (role.permissions.some((p) => !t.permissions.has(p as Permission))) {
+    // No privilege escalation: the invitee's role may not hold a permission the inviter lacks. Permissions the plan
+    // leaves out still count as the inviter's (M15.2): a smaller plan must not stop an admin inviting HR.
+    if (role.permissions.some((p) => !t.permissions.has(p as Permission) && !t.blocked?.has(p as Permission))) {
       throw new ForbiddenException({ error: "role_exceeds_inviter" });
     }
     return role;

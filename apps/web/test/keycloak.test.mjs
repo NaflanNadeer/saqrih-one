@@ -2,7 +2,7 @@
 // Runs only when KEYCLOAK_HOME (an unpacked Keycloak) and JAVA_HOME are set. Uses an in-memory database.
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { createHmac } from "node:crypto";
+import { createHash, createHmac, randomBytes } from "node:crypto";
 import { createServer } from "node:net";
 import { spawn, spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
@@ -93,7 +93,7 @@ before(async () => {
   s = (await import(pathToFileURL(join(root, "scripts", "seed-data.mjs")).href)).buildSeed();
   await waitFor(`${KC}/realms/saqrih`, 240);
 
-  const oidc = { OIDC_ISSUER: `${KC}/realms/saqrih`, OIDC_CLIENT_ID: "saqrih-web" };
+  const oidc = { OIDC_ISSUER: `${KC}/realms/saqrih`, OIDC_CLIENT_ID: "saqrih-web", OIDC_MOBILE_CLIENT_ID: "saqrih-mobile" };
   procs.push(
     spawn(process.execPath, [join(root, "apps", "api", "dist", "main.js")], {
       env: {
@@ -156,6 +156,7 @@ function browser() {
         b.html = await r.text();
         const to = r.headers.get("location");
         if (!to) return b;
+        if (/^com\.saqrih\.one:/.test(to)) return Object.assign(b, { url: to }); // the phone opens the app here
         url = new URL(to, url).toString();
         init = {};
       }
@@ -337,6 +338,32 @@ test("someone with a Keycloak account but no invitation gets no access", { skip 
   assert.deepEqual(jobs, [{ status: "done", last_error: null }]);
   await password(b, "stranger@sample.test");
   assert.equal(at(b), "/home");
+});
+
+test("the mobile app signs in with its own code: no secret, a browser sign-in, and a session that sign-out ends", { skip }, async () => {
+  const { signInWithProvider } = await import(pathToFileURL(join(root, "apps", "mobile", "src", "lib", "oidc.ts")).href);
+  const email = s.users.find((u) => u.orgKey === "B" && u.roleKey === "hr_manager").email;
+  await createAccount(email);
+  const phone = browser();
+  const signIn = (change = (url) => url) =>
+    signInWithProvider({
+      issuer: `${KC}/realms/saqrih`, clientId: "saqrih-mobile", redirectUri: "com.saqrih.one://signed-in", apiUrl: API,
+      random: () => randomBytes(32).toString("base64url"),
+      sha256: async (text) => createHash("sha256").update(text).digest("base64url"),
+      browser: async (url) => {
+        await phone.open(url);
+        await phone.submit({ username: email, password: PW }); // asked every time: the provider's session was ended
+        return change(phone.url);
+      },
+    });
+  const me = (token) => fetch(`${API}/me`, { headers: { authorization: `Bearer ${token}` } });
+  const { token } = await signIn();
+  assert.equal((await me(token)).status, 200);
+  await assert.rejects(signIn((url) => url.replace(/state=[^&]+/, "state=forged")), /sign_in_failed/);
+  await assert.rejects(signIn((url) => url.replace("signed-in", "elsewhere")), /sign_in_failed/);
+  assert.equal(await signIn(() => null), null);
+  await fetch(`${API}/auth/session`, { method: "DELETE", headers: { authorization: `Bearer ${token}` } });
+  assert.equal((await me(token)).status, 401);
 });
 
 test("repeated wrong passwords lock the account for a while; nobody can register themselves", { skip }, async () => {

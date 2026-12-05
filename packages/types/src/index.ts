@@ -42,6 +42,16 @@ export const PERMISSIONS = [
   "payroll.read",
   "payroll.write",
   "payroll.approve",
+  // M12: leave. The type of leave can reveal health information, so HR only.
+  "leave.manage",
+  "self.leave.request",
+  "request.manage",
+  "self.request",
+  "announcement.manage",
+  "attendance.manage",
+  "self.attendance",
+  "billing.manage",
+  "platform.billing",
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -64,9 +74,9 @@ export const BUILT_IN_ROLES = {
   // Only the customer's admin can let Saqrih support in (break-glass approval).
   company_admin: [
     "org.read", "member.read", "member.invite", "audit.read", ...EMPLOYEE_ADMIN, ...DOCUMENT_ADMIN, "delegation.manage", ...CASE_FULL,
-    "report.read", "compliance.manage", "support.approve", "payroll.read", "payroll.write", "payroll.approve",
+    "report.read", "compliance.manage", "support.approve", "payroll.read", "payroll.write", "payroll.approve", "leave.manage", "request.manage", "announcement.manage", "attendance.manage", "billing.manage",
   ],
-  hr_manager: ["org.read", "member.read", ...EMPLOYEE_ADMIN, ...DOCUMENT_ADMIN, ...CASE_FULL, "report.read", "compliance.manage", "payroll.read", "payroll.write"],
+  hr_manager: ["org.read", "member.read", ...EMPLOYEE_ADMIN, ...DOCUMENT_ADMIN, ...CASE_FULL, "report.read", "compliance.manage", "payroll.read", "payroll.write", "leave.manage", "request.manage", "announcement.manage", "attendance.manage"],
   // Plan matrix: PRO officers edit employee documents and view images; finance and auditors see
   // expiry information but never document numbers or images.
   pro_officer: ["org.read", "member.read", "employee.read", ...DOCUMENT_ADMIN, "case.read", "case.write", "report.read"],
@@ -74,15 +84,15 @@ export const BUILT_IN_ROLES = {
   finance: ["org.read", "employee.read", "employee.export", "document.read", "case.read", "case.approve", "report.read", "payroll.read", "payroll.approve"],
   auditor: ["org.read", "member.read", "audit.read", "employee.read", "employee.export", "document.read", "case.read", "report.read"],
   // Agency roles reach client data only through an active delegation, and only within its scopes.
-  agency_owner: ["org.read", "member.read", "member.invite", "audit.read", "client.read", "case.read", "case.write"],
+  agency_owner: ["org.read", "member.read", "member.invite", "audit.read", "client.read", "case.read", "case.write", "billing.manage"],
   agency_officer: ["org.read", "client.read", "case.read", "case.write"],
   // Saqrih platform staff. No customer data except through an approved, expiring, read-only break-glass grant.
-  platform_admin: ["org.read", "member.read", "member.invite", "audit.read", "platform.org.verify", "support.request"],
+  platform_admin: ["org.read", "member.read", "member.invite", "audit.read", "platform.org.verify", "support.request", "platform.billing"],
   platform_support: ["org.read", "support.request"],
   // A worker using self-service: their own employee record and documents, and reporting renewals. Granted by
   // HR per employee (POST /orgs/:orgId/employees/:id/self-service), never through the general member invite.
   // org.read: the organisation's name and their own notifications; no employee or document data.
-  employee_self: ["org.read", "self.read", "self.renewal.submit"],
+  employee_self: ["org.read", "self.read", "self.renewal.submit", "self.leave.request", "self.request", "self.attendance"],
 } as const satisfies Record<string, readonly Permission[]>;
 
 /** Which organisation kinds each built-in role may be granted in. Invites outside this are refused. */
@@ -188,3 +198,33 @@ export const CASE_TRANSITIONS: Record<CaseStatus, readonly CaseStatus[]> = {
 // ---------------------------------------------------------------------------
 /** An approved support grant lasts this long and is read-only (plan: break-glass, 60-minute expiry). */
 export const SUPPORT_ACCESS_MINUTES = 60;
+
+export const LEAVE_TYPES = ["annual", "sick", "maternity", "hajj", "unpaid", "other"] as const;
+
+/** What a worker can ask HR for. */
+export const STAFF_REQUEST_TYPES = [
+  "salary_certificate", "employment_certificate", "experience_letter", "contract_copy", "renewal_help", "document_correction", "reimbursement", "payroll_query", "other",
+] as const;
+
+// ---------------------------------------------------------------------------
+// M15.2: features by plan. A permission whose feature the organisation does not have is refused (plan_feature).
+// ---------------------------------------------------------------------------
+export const FEATURES = ["self_service", "cases", "leave", "requests", "announcements", "attendance", "payroll"] as const;
+export type Feature = (typeof FEATURES)[number];
+export const PERMISSION_FEATURE: Partial<Record<Permission, Feature>> = {
+  "self.read": "self_service",
+  "self.renewal.submit": "self_service",
+  "self.leave.request": "leave",
+  "self.request": "requests",
+  "self.attendance": "attendance",
+  "case.read": "cases",
+  "case.write": "cases",
+  "case.approve": "cases",
+  "leave.manage": "leave",
+  "request.manage": "requests",
+  "announcement.manage": "announcements",
+  "attendance.manage": "attendance",
+  "payroll.read": "payroll",
+  "payroll.write": "payroll",
+  "payroll.approve": "payroll",
+};

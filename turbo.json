@@ -37,6 +37,18 @@
         "CI",
         "DATABASE_ADMIN_URL"
       ]
+    },
+    "@saqrih/mobile#test": {
+      "dependsOn": [
+        "build",
+        "@saqrih/api#build",
+        "@saqrih/worker#build"
+      ],
+      "cache": false,
+      "passThroughEnv": [
+        "CI",
+        "DATABASE_ADMIN_URL"
+      ]
     }
   }
 }

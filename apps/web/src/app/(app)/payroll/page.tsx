@@ -1,5 +1,6 @@
 import { WPS_PAYER_BANKS } from "@saqrih/calculations";
 import { Denied, Empty, Flash, PostForm, Row, Stack } from "@/components/ui";
+import { type MessageKey, isMessageKey } from "@/i18n/messages";
 import { getT } from "@/i18n/server";
 import { can } from "@/lib/permissions";
 import { api, load, requireWorkspace } from "@/lib/server";
@@ -18,6 +19,15 @@ export default async function Payrolls({ searchParams }: { searchParams: Promise
     <Stack>
       <h1>{t("payroll")}</h1>
       <Flash t={t} flash={q.flash} error={q.error} />
+      {q.rows ? (
+        <ul>
+          {q.rows.split("-").map((x) => {
+            const [row, code] = x.split(".");
+            return isMessageKey(`s_${code}`) ? <li key={x}>{t("salaryRow", { n: Number(row) })} {t(`s_${code}` as MessageKey)}</li> : null;
+          })}
+        </ul>
+      ) : null}
+      {q.salaries ? <p>{t("salariesSaved", { n: Number(q.salaries) })}</p> : null}
       <p className="help">{t("payrollTestOnly")}</p>
       {items.length === 0 ? (
         <Empty t={t} />
@@ -54,6 +64,23 @@ export default async function Payrolls({ searchParams }: { searchParams: Promise
                 <button>{t("payrollStart")}</button>
               </Row>
             </PostForm>
+          </section>
+          <section>
+            <h2>{t("salaryImport")}</h2>
+            <p className="help">{t("salaryImportHelp")}</p>
+            <p>
+              <a href="/files/salaries">{t("salaryDownload")}</a>
+            </p>
+            <form method="post" action="/actions/payroll/salaries" encType="multipart/form-data">
+              <input type="hidden" name="back" value="/payroll" />
+              <Row>
+                <label>
+                  {t("salaryFile")}
+                  <input type="file" name="file" required accept=".csv,.xlsx" />
+                </label>
+                <button className="secondary">{t("salaryImport")}</button>
+              </Row>
+            </form>
           </section>
           <section>
             <h2>{t("wpsDetails")}</h2>

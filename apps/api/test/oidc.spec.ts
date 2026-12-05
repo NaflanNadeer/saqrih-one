@@ -293,3 +293,20 @@ describe("M9.5 new organisations and leavers", () => {
     await withDb(OWNER_URL, (c) => c.query("delete from employee where id = $1", [e.id]));
   });
 });
+
+test("the mobile app's sign-in is accepted only when it is configured (M13.1)", async () => {
+  const c = { sub: unique(), email: user(s, "A", "pro_officer").email, azp: "saqrih-mobile" };
+  expect((await signIn(c, { aud: "saqrih-mobile" })).status).toBe(401);
+  const web = http;
+  const withMobile = await createApp(loadConfig({ ...env(), OIDC_MOBILE_CLIENT_ID: "saqrih-mobile" }), createLogger("silent"));
+  await withMobile.init();
+  http = request(withMobile.getHttpServer());
+  try {
+    expect((await signIn(c, { aud: "saqrih-mobile" })).status).toBe(200);
+    expect((await signIn({ ...c, azp: "other-app" }, { aud: "saqrih-mobile" })).status).toBe(401);
+    expect((await signIn({ ...c, azp: undefined }, { aud: "other-app" })).status).toBe(401);
+  } finally {
+    http = web;
+    await withMobile.close();
+  }
+});

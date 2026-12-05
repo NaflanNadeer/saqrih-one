@@ -1,5 +1,5 @@
 import { Empty, Flash, Muted, PostForm } from "@/components/ui";
-import type { MessageKey } from "@/i18n/messages";
+import { type MessageKey, isMessageKey } from "@/i18n/messages";
 import { getT } from "@/i18n/server";
 import { api, requireWorkspace } from "@/lib/server";
 
@@ -15,6 +15,18 @@ function text(n: Note, t: T): { label: string; href: string | null } {
     return d.status === "accepted"
       ? { label: t("renewalAcceptedNote", { type: v("documentType"), date: v("newExpiresOn") }), href: "/my" }
       : { label: t("renewalRejectedNote", { type: v("documentType"), reason: v("reason") }), href: "/my" };
+  if (n.kind === "leave.requested") return { label: t("leaveRequestedNote", { name: v("employeeName"), from: v("startsOn"), to: v("endsOn") }), href: "/leave" };
+  if (n.kind === "leave.decided")
+    return { label: t(d.status === "approved" ? "leaveApprovedNote" : d.status === "rejected" ? "leaveRejectedNote" : "leaveCancelledNote", { from: v("startsOn"), to: v("endsOn") }), href: "/my/leave" };
+  if (n.kind === "request.update") {
+    const type = `request_${v("type")}`;
+    const what = isMessageKey(type) ? t(type) : v("type");
+    const status = `requestStatus_${v("status")}`;
+    const label = `${d.toWorker ? "" : `${v("employeeName")} · `}${t("requestNote", { what })} (${isMessageKey(status) ? t(status) : v("status")})`;
+    return { label, href: `${d.toWorker ? "/my" : ""}/requests/${v("requestId")}` };
+  }
+  if (n.kind === "billing") return { label: t(`billingNote_${v("event") === "trial_ends" ? "trial" : v("event") === "ends" ? "ends" : "renews"}`, { date: v("on") }), href: "/settings/billing" };
+  if (n.kind === "announcement") return { label: t(d.needsAck ? "announcementNoteConfirm" : "announcementNote"), href: "/announcements" };
   if (n.kind === "case.update") return { label: `${d.refNo}: ${d.title} (${String(d.event).replace(/_/g, " ")})`, href: `/cases/${d.caseId}` };
   const who = d.employeeName ? ` · ${d.employeeName}` : "";
   return { label: `${d.typeName}${who} · ${d.expiresOn}`, href: null };

@@ -22,6 +22,7 @@ const args = new Set(process.argv.slice(2));
 const DB = "saqrih_demo";
 const API_PORT = 3000;
 const WEB_PORT = 3001;
+const MOBILE_PORT = 3002;
 const WEB_URL = `http://127.0.0.1:${WEB_PORT}`;
 const API_URL = `http://127.0.0.1:${API_PORT}`;
 const data = join(root, ".data");
@@ -50,7 +51,7 @@ async function portFree(port) {
     s.listen(port, "127.0.0.1", () => s.close(() => resolve(true)));
   });
 }
-for (const p of [API_PORT, WEB_PORT]) {
+for (const p of [API_PORT, WEB_PORT, MOBILE_PORT]) {
   if (!(await portFree(p))) fail(`port ${p} is in use (an API, \`pnpm dev\` or an earlier demo?). Stop it, then run the demo again.`);
 }
 
@@ -84,7 +85,7 @@ if (!args.has("--no-build")) {
   say("building (fast when nothing changed)...");
   if (!pnpm(["build"])) fail("the build failed; see the output above.");
 }
-for (const f of ["apps/api/dist/main.js", "apps/worker/dist/main.js", "apps/web/.next/BUILD_ID"]) {
+for (const f of ["apps/api/dist/main.js", "apps/worker/dist/main.js", "apps/web/.next/BUILD_ID", "apps/mobile/dist/index.html"]) {
   if (!existsSync(join(root, f))) fail(`${f} is missing: run without --no-build.`);
 }
 
@@ -129,6 +130,7 @@ start("worker", [join(root, "apps/worker/dist/main.js")], { cwd: root, env });
 const webEnv = { ...process.env, API_URL, WEB_DEV_AUTH: "true", WEB_DEMO: "local", DEV_PERSONAS_FILE: personas, NEXT_TELEMETRY_DISABLED: "1", FREE_TOOLS_DRAFTS: args.has("--draft-tools") ? "preview" : "" };
 delete webEnv.NODE_ENV; // `next start` runs the production build
 start("web", [join(root, "apps/web/node_modules/next/dist/bin/next"), "start", "-p", String(WEB_PORT), "-H", "127.0.0.1"], { cwd: join(root, "apps/web"), env: webEnv });
+start("mobile", [join(root, "apps/mobile/scripts/preview.mjs"), String(MOBILE_PORT)], { cwd: root, env: { ...process.env, API_URL, DEV_PERSONAS_FILE: personas } });
 
 async function ready(url) {
   for (let i = 0; i < 120; i++) {
@@ -149,6 +151,7 @@ console.log(`
   Saqrih One demo is running (synthetic data, this computer only).
 
     Open  ${WEB_URL}   and choose a persona from the suggested tour.
+    Employee mobile app, in the browser: http://127.0.0.1:${MOBILE_PORT}
     Free tools (no sign-in): ${WEB_URL}/tools${args.has("--draft-tools") ? "  (draft calculators shown, marked as drafts)" : "  (all nine tools are released)"}
 
   Logs: ${logs}

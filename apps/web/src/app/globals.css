@@ -95,3 +95,4 @@ th { font-size: 13px; text-transform: uppercase; letter-spacing: 0.04em; color: 
 .contents { display: contents; }
 /* Disclosure toggles ("I have renewed it") are touch targets too. */
 summary { padding-block: 12px; cursor: pointer; font-weight: 600; }
+.pre-line { white-space: pre-line; }

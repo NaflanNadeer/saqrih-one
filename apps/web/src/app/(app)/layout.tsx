@@ -20,11 +20,17 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
       ? [
           ["/platform/orgs", "organisations", can(ws.role, "platform.org.verify")],
           ["/platform/support", "supportAccess", can(ws.role, "support.request")],
+          ["/platform/billing", "billing", can(ws.role, "platform.billing")],
         ]
       : ws.role === "employee_self"
         ? [
             // A worker using self-service: their own documents only (M8).
             ["/my", "myDocuments", true],
+            ["/my/requests", "myRequests", true],
+            ["/my/leave", "myLeave", true],
+            ["/my/attendance", "myAttendance", true],
+            ["/my/payslips", "payslips", true],
+            ["/announcements", "announcements", true],
             ["/notifications", "notifications", true],
             ["/tools", "freeTools", true],
           ]
@@ -43,14 +49,27 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
             ["/calendar", "calendar", can(ws.role, "document.read")],
             ["/imports", "imports", can(ws.role, "employee.import")],
             ["/cases", "cases", can(ws.role, "case.read")],
+            ["/requests", "requests", can(ws.role, "request.manage")],
+            ["/leave", "leave", can(ws.role, "leave.manage")],
+            ["/attendance", "attendance", can(ws.role, "attendance.manage")],
             ["/payroll", "payroll", can(ws.role, "payroll.read")],
-            ["/reports/overdue", "reports", can(ws.role, "report.read")],
+            ["/announcements", "announcements", true],
+            ["/reports", "reports", ["report.read", "employee.read", "leave.manage", "attendance.manage", "request.manage"].some((p) => can(ws.role, p as Parameters<typeof can>[1]))],
             ["/notifications", "notifications", true],
             ["/settings/members", "members", can(ws.role, "member.read")],
             ["/settings/delegations", "delegations", can(ws.role, "delegation.manage")],
             ["/settings/requirements", "requirements", can(ws.role, "report.read")],
             ["/settings/support", "supportRequests", can(ws.role, "support.approve")],
+            ["/settings/billing", "billing", can(ws.role, "billing.manage")],
           ];
+
+  // Pages for features the plan does not include are left out of the menu (the API refuses them anyway).
+  const FEATURE: Record<string, string> = {
+    "/my": "self_service", "/my/requests": "requests", "/my/leave": "leave", "/my/attendance": "attendance", "/my/payslips": "payroll", "/announcements": "announcements",
+    "/cases": "cases", "/requests": "requests", "/leave": "leave", "/attendance": "attendance", "/payroll": "payroll",
+  };
+  const included = (href: string) => !ws.features || !FEATURE[href] || ws.features.includes(FEATURE[href]);
+  if (ws.kind === "platform") links.push(["/platform/features", "features", can(ws.role, "platform.billing")]);
 
   return (
     <div className={s.shell}>
@@ -83,7 +102,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
       </header>
       <nav className={s.nav} aria-label={t("mainNav")}>
         {links
-          .filter(([, , ok]) => ok)
+          .filter(([href, , ok]) => ok && included(href))
           .map(([href, key]) => (
             <a key={href} href={href}>
               {t(key)}

@@ -143,6 +143,29 @@ export function checkWps(e: WpsEmployer, records: WpsRecord[]): WpsIssue[] {
   return issues;
 }
 
+/** Net pay that moved by more than this since the last payroll is worth a look. */
+const NET_CHANGE = 0.1;
+
+/** Compares with the records of an earlier SIF (its rows from the fourth on). People are matched by Qatar ID or visa number. */
+export function compareWps(previous: string[][], records: WpsRecord[]): { issues: WpsIssue[]; stopped: string[] } {
+  const before = new Map(previous.map((r) => [r[1] || r[2], r]));
+  const issues: WpsIssue[] = [];
+  const warn = (ref: string, code: string) => issues.push({ ref, level: "warning", code });
+  for (const r of records) {
+    const id = clean(r.qid || r.visa || "");
+    const old = before.get(id);
+    before.delete(id);
+    if (!old) {
+      warn(r.ref, "new_person");
+      continue;
+    }
+    if (old[5] !== clean(r.account)) warn(r.ref, "account_changed");
+    const net = Math.round(Number(old[8]) * 100);
+    if (Math.abs(wpsNet(r) - net) > net * NET_CHANGE) warn(r.ref, "net_changed");
+  }
+  return { issues, stopped: [...before.values()].map((r) => r[3] ?? "") };
+}
+
 const HEADER = "Employer EID,File Creation Date,File Creation Time,Payer EID,Payer QID,Payer Bank Short Name,Payer IBAN,Salary Year and Month,Total Salaries,Total Records,SIF Version";
 const RECORD =
   "Record Sequence,Employee QID,Employee Visa ID,Employee Name,Employee Bank Short Name,Employee Account,Salary Frequency,Number of Working days,Net Salary,Basic Salary,Extra hours,Extra income,Deductions,Payment Type,Notes / Comments,Housing Allowance,Food Allowance,Transportation Allowance,Over Time Allowance,Deduction Reason Code,Extra Field 1,Extra Field 2";
@@ -189,4 +212,89 @@ export function buildSif(e: WpsEmployer, records: WpsRecord[], at: string): { fi
   );
   const head = [e.employerEid, date, time, e.payerEid, "", e.payerBank, clean(e.payerIban), e.month.replace("-", ""), decimal(total), records.length, "1"].join(",");
   return { fileName: `SIF_${e.employerEid}_${e.payerBank}_${date}_${time}.csv`, content: [HEADER, head, RECORD, ...rows].join("\r\n") + "\r\n" };
+}
+
+// ---------------------------------------------------------------------------
+// M15.3: checking a SIF someone already has (the free public checker). Runs in the browser; nothing is sent.
+// ---------------------------------------------------------------------------
+
+/** Splits one CSV line, honouring double quotes. */
+function splitCsv(line: string): string[] {
+  const out: string[] = [];
+  let cur = "";
+  let quoted = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i] as string;
+    if (quoted) {
+      if (ch === '"' && line[i + 1] === '"') {
+        cur += '"';
+        i += 1;
+      }
+      else if (ch === '"') quoted = false;
+      else cur += ch;
+    } else if (ch === '"') quoted = true;
+    else if (ch === ",") {
+      out.push(cur);
+      cur = "";
+    }
+    else cur += ch;
+  }
+  out.push(cur);
+  return out;
+}
+/** "123.45" → 12345 dirhams; null when it is not a plain amount with at most two decimals. */
+const toDirhams = (v: string) => (/^\d{1,12}(\.\d{1,2})?$/.test(v.trim()) ? Math.round(Number(v.trim()) * 100) : null);
+
+export interface SifCheck {
+  records: number;
+  total: number | null;
+  month: string | null;
+  issues: WpsIssue[];
+}
+
+/** Checks a SIF (version 1): its layout first, then every record with the same rules as files made here. Refs are line numbers. */
+export function checkSifFile(content: string): SifCheck {
+  const lines = content.replace(/^\uFEFF/, "").split(/\r?\n/).filter((l, i, all) => l.trim() !== "" || i < all.length - 1).filter((l) => l.trim() !== "");
+  const issues: WpsIssue[] = [];
+  const add = (ref: string | null, code: string, level: WpsIssue["level"] = "error") => issues.push({ ref, level, code });
+  if (lines[0]?.trim() !== HEADER) add("1", "sif_header");
+  const head = splitCsv(lines[1] ?? "");
+  if (head.length !== 11) {
+    add("2", "sif_columns");
+    return { records: 0, total: null, month: null, issues };
+  }
+  if (lines[2]?.trim() !== RECORD) add("3", "sif_record_header");
+  const [employerEid, date, time, payerEid, , payerBank, payerIban, yyyymm, total, count, version] = head.map((v) => v.trim()) as string[];
+  if (version !== "1") add("2", "sif_version");
+  if (!/^\d{8}$/.test(date ?? "") || !/^\d{4}$/.test(time ?? "")) add("2", "sif_created");
+  const month = /^\d{6}$/.test(yyyymm ?? "") ? `${yyyymm!.slice(0, 4)}-${yyyymm!.slice(4)}` : "";
+
+  const records: WpsRecord[] = [];
+  let sum = 0;
+  lines.slice(3).forEach((line, i) => {
+    const ref = String(i + 4);
+    const f = splitCsv(line).map((v) => v.trim());
+    if (f.length !== 22) return add(ref, "sif_columns");
+    if (Number(f[0]) !== i + 1) add(ref, "sif_sequence");
+    if (f[6] !== "M") add(ref, "sif_frequency");
+    const [net, basic, hours, extra, deductions, housing, food, transport, overtime] = [f[8], f[9], f[10], f[11], f[12], f[15], f[16], f[17], f[18]].map((v) => toDirhams(v ?? ""));
+    if ([net, basic, hours, extra, deductions, housing, food, transport, overtime].some((v) => v === null)) return add(ref, "sif_amount");
+    const other = extra! - housing! - food! - transport! - overtime!;
+    if (other < 0) add(ref, "sif_extra_income");
+    const r: WpsRecord = {
+      ref, qid: f[1] || null, visa: f[2] || null, name: f[3] ?? "", bank: f[4] ?? "", account: f[5] ?? "", days: /^\d+$/.test(f[7] ?? "") ? Number(f[7]) : -1,
+      basic: basic!, housing: housing!, food: food!, transport: transport!, overtime: overtime!, otherIncome: Math.max(0, other), deductions: deductions!,
+      overtimeHours: hours!, deductionCode: f[19] === "0" || !f[19] ? null : (f[19] as string), paymentType: f[13] || null, notes: f[14] || null,
+    };
+    if (wpsNet(r) !== net) add(ref, "sif_net");
+    sum += net!;
+    records.push(r);
+  });
+  const declared = toDirhams(total ?? "");
+  if (declared === null || declared !== sum) add("2", "sif_total");
+  if (Number(count) !== lines.length - 3) add("2", "sif_count");
+  const employer: WpsEmployer = { employerEid: employerEid ?? "", payerEid: payerEid ?? "", payerBank: payerBank ?? "", payerIban: payerIban ?? "", month };
+  // Line 2 for the employer's own fields.
+  issues.push(...checkWps(employer, records).map((x) => ({ ...x, ref: x.ref ?? "2" })));
+  return { records: records.length, total: declared, month: month || null, issues };
 }

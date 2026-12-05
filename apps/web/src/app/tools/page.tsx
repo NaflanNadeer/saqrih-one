@@ -29,6 +29,10 @@ export default async function ToolsIndex() {
           );
         })}
       </ul>
+      <h2>
+        <a href="/tools/wps-check">{t("wpsChecker")}</a>
+      </h2>
+      <p className="help">{t("wpsIntro")}</p>
     </>
   );
 }

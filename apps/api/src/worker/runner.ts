@@ -391,5 +391,7 @@ export async function runOnce(deps: WorkerDeps, now: Date = new Date(), handlers
   const reminders = await dispatchReminders(deps, now);
   const jobs = await runJobs(deps, now, handlers);
   const purgedImportRows = await purgeStaleImports(deps, now);
-  return { reminders, jobs, purgedImportRows };
+  // Subscriptions: renew, lapse after the grace period, and remind a week ahead (M15.1). Idempotent.
+  const billing = await deps.db.run({ ...SYSTEM, orgId: null }, async (c) => (await c.query<{ n: number }>("select app_billing_tick($1) as n", [qatarToday(now)])).rows[0]?.n ?? 0);
+  return { reminders, jobs, purgedImportRows, billing };
 }

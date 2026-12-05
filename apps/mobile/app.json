@@ -1,0 +1,41 @@
+{
+  "expo": {
+    "name": "Saqrih One",
+    "slug": "saqrih-one",
+    "version": "0.1.0",
+    "scheme": "com.saqrih.one",
+    "orientation": "portrait",
+    "backgroundColor": "#f4f7f4",
+    "ios": {
+      "bundleIdentifier": "com.saqrih.one",
+      "supportsTablet": true,
+      "userInterfaceStyle": "light"
+    },
+    "android": {
+      "package": "com.saqrih.one",
+      "allowBackup": false,
+      "blockedPermissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.SYSTEM_ALERT_WINDOW"
+      ]
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "single"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      "expo-web-browser",
+      "expo-sharing",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Choose a photo of a document to send to your HR team.",
+          "cameraPermission": "Take a photo of a document to send to your HR team.",
+          "microphonePermission": false
+        }
+      ]
+    ]
+  }
+}

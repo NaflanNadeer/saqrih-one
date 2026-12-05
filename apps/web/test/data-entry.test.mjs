@@ -279,4 +279,16 @@ test("payroll: HR enters salaries and a month, finance approves and downloads th
   assert.equal((await page(`/files${path}`, hr)).status, 403);
   assert.equal((await page(`/files${path}`, await cookieFor("B", "finance"))).status, 404);
   assert.ok((await html(path, finance)).body.includes("downloaded"));
+
+  // M11.2: publish payslips, and import salaries from the sheet.
+  assert.equal(locationOf(await post("/actions/payroll/publish", finance, { id: path.slice(9), back: path })), `${path}?flash=saved`);
+  assert.ok((await html(path, finance)).body.includes("Workers can see their payslips."));
+  const sheet = await (await page("/files/salaries", hr)).text();
+  assert.match(sheet, /A-PAY-1,Payroll Person,4000,1000\.5,0,0,/);
+  const send = (text) => multipart("/actions/payroll/salaries", hr, { back: "/payroll" }, { bytes: text, type: "text/csv", name: "salaries.csv" });
+  const wrong = locationOf(await send("Staff No,Basic,Housing,Food,Transport,IBAN\nA-PAY-1,abc,,,,\nNOPE,1,,,,\n"));
+  assert.equal(wrong, "/payroll?rows=2.amount-3.staff_no&error=salary_rows");
+  const shown = (await html(wrong, hr)).body.replace(/<!-- -->/g, "");
+  assert.ok(shown.includes("Nothing was saved") && shown.includes("Row 3: no employee has this staff number."));
+  assert.equal(locationOf(await send(sheet.replace("4000,1000.5", "4200,1000.5"))), "/payroll?salaries=1&flash=saved");
 });

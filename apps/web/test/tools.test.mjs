@@ -164,3 +164,14 @@ test("accessibility and keyboard (static): axe clean; skip link first; one h1", 
     dom.window.close();
   }
 });
+
+test("the WPS file checker is public, and its page never sends the file anywhere", async () => {
+  const r = await fetch(`${OFF}/tools/wps-check`);
+  assert.equal(r.status, 200);
+  const body = await r.text();
+  assert.ok(body.includes("Your file stays on this computer") && body.includes('type="file"'));
+  // The only form is the language switch: nothing can post the file.
+  assert.deepEqual([...body.matchAll(/<form[^>]*action="([^"]*)"/g)].map((m) => m[1]), ["/prefs/lang"]);
+  assert.match(r.headers.get("content-security-policy") ?? "", /connect-src 'self'/);
+  assert.ok((await (await fetch(`${OFF}/tools`)).text()).includes('href="/tools/wps-check"'));
+});

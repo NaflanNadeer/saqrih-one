@@ -1,9 +1,11 @@
-import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, HttpCode, NotFoundException, Param, Patch, Post, Put, Req, Res, UseGuards } from "@nestjs/common";
-import { type WpsEmployer, type WpsRecord, WPS_BANKS, WPS_PAYER_BANKS, buildSif, checkWps, isQatarIban, wpsNet } from "@saqrih/calculations";
+import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Header, HttpCode, NotFoundException, Param, Patch, PayloadTooLargeException, Post, Put, Req, Res, UnsupportedMediaTypeException, UseGuards } from "@nestjs/common";
+import { type WpsEmployer, type WpsRecord, WPS_BANKS, WPS_PAYER_BANKS, buildSif, checkWps, compareWps, isQatarIban, wpsNet } from "@saqrih/calculations";
+import { SheetError, parseCsv, readSheet, toCsv } from "@saqrih/spreadsheet";
 import {
   employeePayPutSchema,
   employeePaySchema,
   errorResponseSchema,
+  payImportSchema,
   payrollApproveSchema,
   payrollCreateSchema,
   payrollEmployerPutSchema,
@@ -11,6 +13,7 @@ import {
   payrollLinePatchSchema,
   payrollListSchema,
   payrollSchema,
+  payslipListSchema,
   uuidSchema,
 } from "@saqrih/validation";
 import type { PoolClient } from "pg";
@@ -21,6 +24,7 @@ import { PermissionGuard, RequirePermission, TenantGuard } from "../auth/guards"
 import { DbService } from "../db/db.service";
 import { type AppRequest, requireTenant } from "../http/request";
 import { parseInput, pathId } from "../http/validate";
+import { IMPORT_CONTENT_TYPES, IMPORT_MAX_BYTES } from "../imports/imports.controller";
 import { ApiDoc } from "../openapi/api-doc";
 import { FieldCrypto, last4 } from "../platform/crypto";
 import { clock } from "../worker/queue";
@@ -45,7 +49,19 @@ interface LineRow {
   qid_id: string | null; qid_enc: Buffer | null; visa_id: string | null; visa_enc: Buffer | null;
 }
 interface FileRow {
-  id: string; file_name: string; records: number; total: string; approved_by: string; approved_at: Date; downloaded_at: Date | null; withdrawn_at: Date | null;
+  id: string; file_name: string; records: number; total: string; approved_by: string; approved_at: Date; downloaded_at: Date | null; published_at: Date | null; withdrawn_at: Date | null;
+}
+
+interface PayValues { basic: number; housing: number; food: number; transport: number; bank: string }
+const PAY_COLUMNS = ["Staff No", "Full Name", "Basic", "Housing", "Food", "Transport", "IBAN"] as const;
+const heading = (s: string) => s.toLowerCase().replace(/[^a-z]/g, "");
+/** "3000", "3000.5" or "3,000.50" → dirhams; empty → 0; anything else → null. */
+function cellDirhams(s: string): number | null {
+  const v = s.trim();
+  if (v === "") return 0;
+  if (!/^(\d{1,8}|\d{1,3}(,\d{3}){1,2})(\.\d{1,2})?$/.test(v)) return null;
+  const n = dirhams(Number(v.replace(/,/g, "")));
+  return n <= 1_000_000_000 ? n : null;
 }
 
 /** The newest document of one built-in type that has a number. */
@@ -135,21 +151,118 @@ export class PayrollController {
     if (b.account?.startsWith("QA") && !isQatarIban(b.account)) throw new BadRequestException({ error: "invalid_iban", fields: ["account"] });
     await this.db.run(t, async (c) => {
       if (!(await c.query("select 1 from employee where org_id = $1 and id = $2", [t.orgId, id])).rowCount) throw new NotFoundException({ error: "not_found" });
-      const v = [id, t.orgId, dirhams(b.basic), dirhams(b.housing), dirhams(b.food), dirhams(b.transport), b.bank, t.userId];
-      const r = b.account
-        ? await c.query(
-            `insert into employee_pay (employee_id, org_id, basic, housing, food, transport, bank, updated_by, account_enc, account_last4) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-             on conflict (employee_id) do update set basic = $3, housing = $4, food = $5, transport = $6, bank = $7, updated_by = $8, account_enc = $9, account_last4 = $10, updated_at = now()`,
-            [...v, this.crypto.encrypt(t.orgId, "payroll", Buffer.from(b.account), `employee:${id}`), last4(b.account)],
-          )
-        : await c.query(
-            "update employee_pay set basic = $3, housing = $4, food = $5, transport = $6, bank = $7, updated_by = $8, updated_at = now() where employee_id = $1 and org_id = $2",
-            v,
-          );
-      if (!r.rowCount) throw new BadRequestException({ error: "invalid_body", fields: ["account"] });
+      const v = { basic: dirhams(b.basic), housing: dirhams(b.housing), food: dirhams(b.food), transport: dirhams(b.transport), bank: b.bank };
+      if (!(await this.savePay(c, t, id, v, b.account))) throw new BadRequestException({ error: "invalid_body", fields: ["account"] });
     });
     await this.record(req, "payroll.pay_update", "employee", id);
     return { ok: true };
+  }
+
+  /** False when there is no account, neither given nor on record. */
+  private async savePay(c: PoolClient, t: { orgId: string; userId: string }, id: string, p: PayValues, account?: string): Promise<boolean> {
+    const v = [id, t.orgId, p.basic, p.housing, p.food, p.transport, p.bank, t.userId];
+    const r = account
+      ? await c.query(
+          `insert into employee_pay (employee_id, org_id, basic, housing, food, transport, bank, updated_by, account_enc, account_last4) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+           on conflict (employee_id) do update set basic = $3, housing = $4, food = $5, transport = $6, bank = $7, updated_by = $8, account_enc = $9, account_last4 = $10, updated_at = now()`,
+          [...v, this.crypto.encrypt(t.orgId, "payroll", Buffer.from(account), `employee:${id}`), last4(account)],
+        )
+      : await c.query("update employee_pay set basic = $3, housing = $4, food = $5, transport = $6, bank = $7, updated_by = $8, updated_at = now() where employee_id = $1 and org_id = $2", v);
+    return r.rowCount === 1;
+  }
+
+  @Get("salaries.csv")
+  @RequirePermission("payroll.write")
+  @Header("Content-Type", "text/csv; charset=utf-8")
+  @Header("Content-Disposition", 'attachment; filename="salaries.csv"')
+  @ApiDoc({
+    tag: "payroll",
+    summary: "The salary sheet to fill in and upload (audited)",
+    description: "Active employees and their current amounts. The IBAN column is always empty.",
+    responses: { 200: { description: "CSV file, UTF-8 with BOM", contentType: "text/csv" } },
+  })
+  async template(@Req() req: AppRequest) {
+    const t = requireTenant(req);
+    const rows = await this.db.run(t, async (c) =>
+      (
+        await c.query<{ staff_no: string; full_name: string; basic: number | null; housing: number; food: number; transport: number }>(
+          `select e.staff_no, e.full_name, s.basic, s.housing, s.food, s.transport from employee e left join employee_pay s on s.employee_id = e.id
+            where e.org_id = $1 and e.status = 'active' order by lower(e.staff_no)`,
+          [t.orgId],
+        )
+      ).rows,
+    );
+    await this.record(req, "payroll.pay_export", "organisation", t.orgId);
+    return toCsv([...PAY_COLUMNS], rows.map((r) => [r.staff_no, r.full_name, ...(r.basic === null ? ["", "", "", ""] : [r.basic, r.housing, r.food, r.transport].map(qar)), ""]));
+  }
+
+  @Post("salaries")
+  @HttpCode(200)
+  @RequirePermission("payroll.write")
+  @ApiDoc({
+    tag: "payroll",
+    summary: "Import salaries from the filled-in sheet: every row or none",
+    description:
+      "Columns as in salaries.csv, CSV or XLSX, 5 MB. An empty IBAN keeps the account on record; rows with no amounts and no IBAN are ignored. " +
+      "Plain account numbers are refused, because spreadsheets drop their leading zeros. The file is not stored.",
+    binaryBody: { contentTypes: IMPORT_CONTENT_TYPES, description: "The spreadsheet file" },
+    responses: { 200: { description: "Saved, or the problems found (then nothing is saved)", schema: payImportSchema }, 400: err("invalid_file, or missing_columns"), 413: err("File larger than 5 MB"), 415: err("Body is not a supported file type") },
+  })
+  async importPay(@Req() req: AppRequest, @Body() body: unknown) {
+    const t = requireTenant(req);
+    if (!Buffer.isBuffer(body)) throw new UnsupportedMediaTypeException({ error: "unsupported_media_type" });
+    if (body.length > IMPORT_MAX_BYTES) throw new PayloadTooLargeException({ error: "payload_too_large" });
+    let rows: string[][];
+    try {
+      rows = readSheet(body).rows;
+    } catch (e) {
+      if (e instanceof SheetError) throw new BadRequestException({ error: "invalid_file", code: e.code });
+      throw e;
+    }
+    const top = rows.findIndex((r) => r.some((x) => x.trim() !== ""));
+    const found = (rows[top] ?? []).map(heading);
+    const [staffCol, , basicCol, housingCol, foodCol, transportCol, ibanCol] = PAY_COLUMNS.map((h) => found.indexOf(heading(h))) as [number, number, number, number, number, number, number];
+    if ([staffCol, basicCol, housingCol, foodCol, transportCol, ibanCol].includes(-1)) throw new BadRequestException({ error: "missing_columns" });
+
+    const result = await this.db.run(t, async (c) => {
+      const existing = new Map(
+        (
+          await c.query<{ k: string; id: string; bank: string | null; account_enc: Buffer | null } & Omit<PayValues, "bank">>(
+            `select lower(e.staff_no) as k, e.id, s.basic, s.housing, s.food, s.transport, s.bank, s.account_enc from employee e left join employee_pay s on s.employee_id = e.id where e.org_id = $1`,
+            [t.orgId],
+          )
+        ).rows.map((e) => [e.k, e]),
+      );
+      const errors: { row: number; code: "staff_no" | "duplicate" | "amount" | "basic" | "iban" }[] = [];
+      const changes: { id: string; pay: PayValues; iban?: string }[] = [];
+      const seen = new Set<string>();
+      let unchanged = 0;
+      for (const [i, r] of rows.entries()) {
+        const cell = (col: number) => (r[col] ?? "").trim();
+        if (i <= top || [basicCol, housingCol, foodCol, transportCol, ibanCol].every((col) => cell(col) === "")) continue;
+        const bad = (code: (typeof errors)[number]["code"]) => void errors.push({ row: i + 1, code });
+        const key = cell(staffCol).toLowerCase();
+        const e = existing.get(key);
+        if (!e) { bad("staff_no"); continue; }
+        if (seen.has(key)) { bad("duplicate"); continue; }
+        seen.add(key);
+        const [basic, housing, food, transport] = [basicCol, housingCol, foodCol, transportCol].map((col) => cellDirhams(cell(col)));
+        if (basic == null || housing == null || food == null || transport == null) { bad("amount"); continue; }
+        if (basic === 0) { bad("basic"); continue; }
+        let iban: string | undefined = cell(ibanCol).replace(/[\s-]/g, "").toUpperCase();
+        const bank = iban ? Object.keys(WPS_BANKS).find((b) => WPS_BANKS[b] === iban!.slice(4, 8)) : e.bank;
+        if (!bank || (iban && !isQatarIban(iban))) { bad("iban"); continue; }
+        if (!iban || (e.account_enc && this.crypto.decrypt(t.orgId, "payroll", e.account_enc, `employee:${e.id}`).toString("utf8") === iban)) iban = undefined;
+        // An untouched row is not an edit: it must not stop this person approving the payroll later.
+        if (!iban && e.basic === basic && e.housing === housing && e.food === food && e.transport === transport && e.bank === bank) unchanged += 1;
+        else changes.push({ id: e.id, pay: { basic, housing, food, transport, bank }, iban });
+      }
+      if (errors.length) return { errors: errors.slice(0, 50), saved: 0, unchanged: 0 };
+      for (const x of changes) await this.savePay(c, t, x.id, x.pay, x.iban);
+      return { errors, saved: changes.length, unchanged };
+    });
+    if (result.saved) await this.record(req, "payroll.pay_import", "organisation", t.orgId);
+    return result;
   }
 
   @Get("payrolls")
@@ -175,7 +288,7 @@ export class PayrollController {
   @ApiDoc({
     tag: "payroll",
     summary: "Start a month's payroll, or add employees missing from it",
-    description: "Adds everyone employed that month who has salary details. Existing lines are never changed.",
+    description: "Adds everyone employed that month who has salary details, with overtime hours from approved attendance. Existing lines are never changed.",
     body: payrollCreateSchema,
     responses: { 200: { description: "The payroll", schema: idSchema }, 400: err("Invalid body"), 409: err("payroll_approved") },
   })
@@ -187,8 +300,11 @@ export class PayrollController {
       const p = (await c.query<{ id: string }>("select id from payroll where org_id = $1 and month = $2", [t.orgId, month])).rows[0]!;
       await this.editable(c, t, p.id);
       await c.query(
-        `insert into payroll_line (payroll_id, employee_id, org_id, basic, housing, food, transport)
-         select $3, e.id, e.org_id, s.basic, s.housing, s.food, s.transport from employee e join employee_pay s on s.employee_id = e.id
+        // Overtime hours (in hundredths) from an approved attendance month, if there is one; HR still sets the amount.
+        `insert into payroll_line (payroll_id, employee_id, org_id, basic, housing, food, transport, overtime_hours)
+         select $3, e.id, e.org_id, s.basic, s.housing, s.food, s.transport,
+                coalesce((select round(a.overtime_minutes * 100 / 60.0)::int from attendance_month a where a.employee_id = e.id and a.month = $2), 0)
+           from employee e join employee_pay s on s.employee_id = e.id
           where ${EMPLOYED} on conflict do nothing`,
         [t.orgId, month, p.id],
       );
@@ -248,7 +364,7 @@ export class PayrollController {
   async get(@Req() req: AppRequest, @Param("payrollId") payrollId: string) {
     const t = requireTenant(req);
     const id = pathId(payrollId);
-    const { p, missing, files } = await this.db.run(t, async (c) => {
+    const { p, missing, files, before } = await this.db.run(t, async (c) => {
       const p = await this.read(c, t, id);
       const missing = await c.query(
         `select e.id as "employeeId", e.staff_no as "staffNo", e.full_name as "fullName" from employee e
@@ -256,16 +372,32 @@ export class PayrollController {
         [t.orgId, p.month, id],
       );
       const files = await c.query<FileRow>(
-        `select f.id, f.file_name, f.records, f.total, coalesce(u.display_name, '') as approved_by, f.approved_at, f.downloaded_at, f.withdrawn_at
+        `select f.id, f.file_name, f.records, f.total, coalesce(u.display_name, '') as approved_by, f.approved_at, f.downloaded_at, f.published_at, f.withdrawn_at
            from payroll_file f left join app_user u on u.id = f.approved_by where f.org_id = $1 and f.payroll_id = $2 order by f.approved_at desc`,
         [t.orgId, id],
       );
-      return { p, missing: missing.rows, files: files.rows };
+      const before = (
+        await c.query<{ id: string; month: string; total: string; content_enc: Buffer }>(
+          `select f.id, p.month, f.total, f.content_enc from payroll_file f join payroll p on p.id = f.payroll_id
+            where f.org_id = $1 and p.month < $2 and f.withdrawn_at is null order by p.month desc limit 1`,
+          [t.orgId, p.month],
+        )
+      ).rows[0];
+      const unpaid = await c.query<{ employee_id: string }>(
+        `select distinct employee_id from leave_request where org_id = $1 and type = 'unpaid' and status = 'approved'
+            and starts_on < ($2 || '-01')::date + interval '1 month' and ends_on >= ($2 || '-01')::date`,
+        [t.orgId, p.month],
+      );
+      const away = new Set(unpaid.rows.map((x) => x.employee_id));
+      for (const x of p.records) if (away.has(x.ref) && x.deductions === 0) p.issues.push({ ref: x.ref, level: "warning", code: "unpaid_leave" });
+      return { p, missing: missing.rows, files: files.rows, before };
     });
     await this.record(req, "payroll.read", "payroll", id);
     const approved = files.some((f) => !f.withdrawn_at);
+    const past = before && compareWps(parseCsv(this.crypto.decrypt(t.orgId, "payroll", before.content_enc, `file:${before.id}`).toString("utf8"), undefined, ",").slice(3), p.records);
     return {
       id, month: p.month, approved, fingerprint: p.fingerprint, total: qar(p.total), downloadsEnabled: this.exports.enabled,
+      previous: past ? { month: before!.month, total: qar(Number(before!.total)), stopped: past.stopped } : null,
       canApprove: !approved && !p.ownWork && t.permissions.has("payroll.approve") && !p.issues.some((i) => i.level === "error"),
       lines: p.lines.map((l) => ({
         employeeId: l.employee_id, staffNo: l.staff_no, fullName: l.full_name, accountMasked: `${l.bank} ${masked(l.account_last4)}`, included: l.included, days: l.days,
@@ -274,10 +406,10 @@ export class PayrollController {
         net: qar(wpsNet({ ...l, otherIncome: l.other_income })),
       })),
       missing,
-      issues: p.issues.map((i) => ({ employeeId: i.ref, level: i.level, code: i.code })),
+      issues: [...p.issues, ...(past?.issues ?? [])].map((i) => ({ employeeId: i.ref, level: i.level, code: i.code })),
       files: files.map((f) => ({
         id: f.id, fileName: f.file_name, records: f.records, total: qar(Number(f.total)), approvedBy: f.approved_by,
-        approvedAt: f.approved_at.toISOString(), downloadedAt: f.downloaded_at?.toISOString() ?? null, withdrawnAt: f.withdrawn_at?.toISOString() ?? null,
+        approvedAt: f.approved_at.toISOString(), downloadedAt: f.downloaded_at?.toISOString() ?? null, publishedAt: f.published_at?.toISOString() ?? null, withdrawnAt: f.withdrawn_at?.toISOString() ?? null,
       })),
     };
   }
@@ -360,6 +492,36 @@ export class PayrollController {
     if (!r.rowCount) throw new NotFoundException({ error: "not_found" });
     await this.record(req, "payroll.reopen", "payroll", id);
     return { ok: true };
+  }
+
+  @Post("payrolls/:payrollId/publish")
+  @HttpCode(200)
+  @RequirePermission("payroll.approve")
+  @ApiDoc({ tag: "payroll", summary: "Show each worker their own payslip for an approved payroll", responses: { 200: { description: "Published", schema: okSchema }, 404: err("Not found or not approved") } })
+  async publish(@Req() req: AppRequest, @Param("payrollId") payrollId: string) {
+    const t = requireTenant(req);
+    const id = pathId(payrollId);
+    const r = await this.db.run(t, (c) =>
+      c.query("update payroll_file set published_at = coalesce(published_at, now()) where org_id = $1 and payroll_id = $2 and withdrawn_at is null", [t.orgId, id]),
+    );
+    if (!r.rowCount) throw new NotFoundException({ error: "not_found" });
+    await this.record(req, "payroll.publish", "payroll", id);
+    return { ok: true };
+  }
+
+  @Get("self/payslips")
+  @RequirePermission("self.read")
+  @ApiDoc({ tag: "self-service", summary: "The worker's own published payslips, newest first", description: "What the employer reports. Not confirmed by any bank.", responses: { 200: { description: "OK", schema: payslipListSchema } } })
+  async payslips(@Req() req: AppRequest) {
+    const t = requireTenant(req);
+    const rows = await this.db.run(t, async (c) => (await c.query<Omit<LineRow, "included"> & { month: string }>("select * from app_my_payslips()")).rows);
+    await this.record(req, "payroll.payslip_read", "organisation", t.orgId);
+    return {
+      items: rows.map((l) => ({
+        month: l.month, days: l.days, basic: qar(l.basic), housing: qar(l.housing), food: qar(l.food), transport: qar(l.transport), overtime: qar(l.overtime), overtimeHours: l.overtime_hours / 100,
+        otherIncome: qar(l.other_income), deductions: qar(l.deductions), deductionCode: l.deduction_code, net: qar(wpsNet({ ...l, otherIncome: l.other_income })),
+      })),
+    };
   }
 
   @Get("payrolls/:payrollId/file")

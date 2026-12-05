@@ -8,6 +8,8 @@ import {
   EMPLOYEE_STATUSES,
   EXPIRY_STATUSES,
   IMPORT_STATUSES,
+  LEAVE_TYPES,
+  STAFF_REQUEST_TYPES,
   type EmployeeImportField,
 } from "@saqrih/types";
 
@@ -334,7 +336,7 @@ export const downloadLinkSchema = z.object({ url: z.string(), expiresAt: z.strin
 
 export const notificationSchema = z.object({
   id: uuidSchema,
-  kind: z.enum(["document.expiry", "case.update", "renewal.submitted", "renewal.reviewed"]),
+  kind: z.enum(["document.expiry", "case.update", "renewal.submitted", "renewal.reviewed", "leave.requested", "leave.decided", "request.update"]),
   documentId: uuidSchema.nullable(),
   data: z.record(z.string(), z.unknown()),
   createdAt: z.string(),
@@ -695,6 +697,20 @@ export const payrollLinePatchSchema = z
     notes: z.string().trim().max(300).nullable(),
   })
   .strict();
+export const payImportSchema = z.object({
+  /** Nothing is saved unless this is empty. First 50 problems. */
+  errors: z.array(z.object({ row: z.number().int(), code: z.enum(["staff_no", "duplicate", "amount", "basic", "iban"]) })),
+  saved: z.number().int(),
+  unchanged: z.number().int(),
+});
+export const payslipListSchema = z.object({
+  items: z.array(
+    z.object({
+      month: z.string(), days: z.number(), basic: z.number(), housing: z.number(), food: z.number(), transport: z.number(), overtime: z.number(),
+      overtimeHours: z.number(), otherIncome: z.number(), deductions: z.number(), deductionCode: z.string().nullable(), net: z.number(),
+    }),
+  ),
+});
 export const payrollApproveSchema = z.object({ fingerprint: z.string().min(1).max(100) }).strict();
 export const payrollListSchema = z.object({ items: z.array(z.object({ id: uuidSchema, month: z.string(), approved: z.boolean() })) });
 export const payrollSchema = z.object({
@@ -705,13 +721,146 @@ export const payrollSchema = z.object({
   downloadsEnabled: z.boolean(),
   total: z.number(),
   fingerprint: z.string(),
+  /** The latest earlier approved payroll, and who was paid then but not now. */
+  previous: z.object({ month: z.string(), total: z.number(), stopped: z.array(z.string()) }).nullable(),
   lines: z.array(payrollLinePatchSchema.extend({ employeeId: uuidSchema, staffNo: z.string(), fullName: z.string(), accountMasked: z.string(), net: z.number() })),
   missing: z.array(z.object({ employeeId: uuidSchema, staffNo: z.string(), fullName: z.string() })),
   issues: z.array(z.object({ employeeId: uuidSchema.nullable(), level: z.enum(["error", "warning"]), code: z.string() })),
   files: z.array(
     z.object({
       id: uuidSchema, fileName: z.string(), records: z.number(), total: z.number(), approvedBy: z.string(), approvedAt: z.string(),
-      downloadedAt: z.string().nullable(), withdrawnAt: z.string().nullable(),
+      downloadedAt: z.string().nullable(), publishedAt: z.string().nullable(), withdrawnAt: z.string().nullable(),
     }),
   ),
+});
+
+// ---------------------------------------------------------------------------
+// M12: leave
+// ---------------------------------------------------------------------------
+
+export const leaveCreateSchema = z
+  .object({ type: z.enum(LEAVE_TYPES), startsOn: z.iso.date(), endsOn: z.iso.date(), note: z.string().trim().max(500).optional() })
+  .strict()
+  .refine((v) => v.endsOn >= v.startsOn && Date.parse(v.endsOn) - Date.parse(v.startsOn) < 366 * 86_400_000, { path: ["endsOn"], message: "must be 1 to 366 days" });
+export const leaveDecideSchema = z.object({ status: z.enum(["approved", "rejected", "cancelled"]), reason: z.string().trim().max(500).optional() }).strict();
+export const leaveListQuerySchema = z.object({ status: z.enum(["pending", "approved"]) }).strict();
+export const leaveAccountPutSchema = z
+  .object({ days: z.number().min(-366).max(366), asOf: z.iso.date(), contractDays: z.number().int().min(1).max(60).nullable() })
+  .strict();
+const leaveSchema = z.object({
+  id: uuidSchema, employeeId: uuidSchema, employeeName: z.string(), staffNo: z.string(), type: z.enum(LEAVE_TYPES), startsOn: z.iso.date(), endsOn: z.iso.date(), days: z.number().int(),
+  note: z.string().nullable(), status: z.enum(["pending", "approved", "rejected", "cancelled"]), reason: z.string().nullable(), createdAt: z.string(),
+});
+export const leaveListSchema = z.object({ items: z.array(leaveSchema.extend({ balance: z.number().nullable() })) });
+export const leaveViewSchema = z.object({
+  /** Annual leave left today, after approved leave. Null until HR enters a starting balance. */
+  balance: z.number().nullable(),
+  account: z.object({ days: z.number(), asOf: z.iso.date(), contractDays: z.number().nullable() }).nullable(),
+  items: z.array(leaveSchema),
+});
+
+// ---------------------------------------------------------------------------
+// M12.2: employee requests
+// ---------------------------------------------------------------------------
+
+const requestText = z.string().trim().min(1).max(2000);
+export const staffRequestCreateSchema = z.object({ type: z.enum(STAFF_REQUEST_TYPES), text: requestText, urgent: z.boolean() }).strict();
+export const staffRequestCommentSchema = z.object({ text: requestText }).strict();
+export const staffRequestStatusSchema = z.object({ status: z.enum(["in_progress", "done", "declined"]), dueOn: z.iso.date().optional(), text: requestText.optional() }).strict();
+export const staffRequestListQuerySchema = z.object({ state: z.enum(["open", "closed"]) }).strict();
+const staffRequestItem = z.object({
+  id: uuidSchema, employeeId: uuidSchema, employeeName: z.string(), staffNo: z.string(), type: z.enum(STAFF_REQUEST_TYPES), urgent: z.boolean(),
+  status: z.enum(["open", "in_progress", "done", "declined", "withdrawn"]), assignee: z.string().nullable(), dueOn: z.string().nullable(), createdAt: z.string(), updatedAt: z.string(),
+});
+export const staffRequestListSchema = z.object({ items: z.array(staffRequestItem) });
+export const staffRequestSchema = staffRequestItem.extend({
+  events: z.array(z.object({ fromWorker: z.boolean(), status: z.string().nullable(), text: z.string().nullable(), createdAt: z.string() })),
+  files: z.array(z.object({ id: uuidSchema, fileName: z.string().nullable(), scanStatus: z.enum(["pending", "clean", "infected", "error"]), fromWorker: z.boolean(), createdAt: z.string() })),
+});
+
+// ---------------------------------------------------------------------------
+// M12.4: announcements
+// ---------------------------------------------------------------------------
+
+export const announcementCreateSchema = z.object({ title: z.string().trim().min(1).max(150), body: z.string().trim().min(1).max(5000), needsAck: z.boolean() }).strict();
+export const announcementListSchema = z.object({
+  items: z.array(
+    z.object({
+      id: uuidSchema, title: z.string(), body: z.string(), needsAck: z.boolean(), mine: z.boolean(), createdAt: z.string(), readAt: z.string().nullable(),
+      /** For HR only: whether it was withdrawn, and how many of the members have confirmed. */
+      withdrawn: z.boolean().optional(), confirmed: z.number().optional(), members: z.number().optional(),
+    }),
+  ),
+});
+export const announcementReadersSchema = z.object({ items: z.array(z.object({ name: z.string(), readAt: z.string().nullable() })) });
+
+// ---------------------------------------------------------------------------
+// M12.5: attendance
+// ---------------------------------------------------------------------------
+
+const attendanceTime = z.iso.datetime({ offset: true });
+export const attendanceMonthSchema = z.object({ month: z.string().regex(/^20[0-9]{2}-(0[1-9]|1[0-2])$/) }).strict();
+export const attendanceEntryInputSchema = z.object({ startsAt: attendanceTime, endsAt: attendanceTime, reason: z.string().trim().min(1).max(300) }).strict();
+const attendanceSummary = z.object({ days: z.number(), workedMinutes: z.number(), overtimeMinutes: z.number(), open: z.number() });
+export const attendanceListSchema = z.object({
+  items: z.array(attendanceSummary.extend({ employeeId: uuidSchema, employeeName: z.string(), staffNo: z.string(), approved: z.boolean() })),
+});
+export const attendanceEmployeeSchema = z.object({
+  employeeName: z.string(), staffNo: z.string(),
+  entries: z.array(z.object({ id: uuidSchema, startsAt: z.string(), endsAt: z.string().nullable(), source: z.enum(["clock", "hr"]), changed: z.boolean() })),
+  summary: attendanceSummary,
+  approval: z.object({ overtimeMinutes: z.number(), by: z.string(), at: z.string() }).nullable(),
+});
+
+// ---------------------------------------------------------------------------
+// M14.1: dashboard
+// ---------------------------------------------------------------------------
+
+export const dashboardSchema = z.object({
+  people: z.object({ active: z.number(), joinedThisMonth: z.number() }).optional(),
+  requests: z.object({ open: z.number(), urgent: z.number() }).optional(),
+  leave: z.object({ pending: z.number(), awayToday: z.number() }).optional(),
+  attendance: z.object({ clockedIn: z.number(), unapprovedLastMonth: z.number() }).optional(),
+  payroll: z.object({ month: z.string(), state: z.enum(["none", "draft", "approved", "published"]) }).optional(),
+});
+
+// ---------------------------------------------------------------------------
+// M15.1: subscriptions and billing
+// ---------------------------------------------------------------------------
+
+const planKey = z.enum(["starter", "standard", "professional", "agency_small", "agency_growth", "agency_large"]);
+const cycleKey = z.enum(["monthly", "annual"]);
+export const billingStartSchema = z.object({ plan: planKey, cycle: cycleKey }).strict();
+export const billingChangeSchema = billingStartSchema;
+export const billingDiscountSchema = z.object({ code: z.string().trim().regex(/^[A-Za-z0-9-]{4,30}$/) }).strict();
+export const billingSchema = z.object({
+  subscription: z.object({
+    plan: planKey, cycle: cycleKey, status: z.enum(["trialing", "active", "past_due", "cancelled", "expired"]), periodStart: z.string(), periodEnd: z.string(),
+    cancelAtPeriodEnd: z.boolean(), nextPlan: planKey.nullable(), nextCycle: cycleKey.nullable(), discountCode: z.string().nullable(), discountPercent: z.number(),
+  }).nullable(),
+  plans: z.array(z.object({ plan: planKey, employees: z.number(), monthly: z.number(), annual: z.number() })),
+  activeEmployees: z.number(),
+  invoices: z.array(z.object({
+    id: uuidSchema, number: z.string(), plan: z.string(), cycle: z.string(), periodStart: z.string(), periodEnd: z.string(),
+    amount: z.number(), discount: z.number(), total: z.number(), status: z.enum(["open", "paid", "void"]), dueOn: z.string(), paidAt: z.string().nullable(),
+  })),
+});
+export const platformBillingSchema = z.object({
+  subscriptions: z.array(z.object({ orgId: uuidSchema, name: z.string(), plan: z.string(), cycle: z.string(), status: z.string(), periodEnd: z.string(), openInvoices: z.number(), openTotal: z.number() })),
+  openInvoices: z.array(z.object({ id: uuidSchema, number: z.string(), name: z.string(), total: z.number(), dueOn: z.string() })),
+});
+export const platformDiscountSchema = z.object({
+  code: z.string().trim().regex(/^[A-Za-z0-9-]{4,30}$/), percent: z.number().int().min(1).max(100), validUntil: z.iso.date(), maxUses: z.number().int().min(1).max(100000),
+}).strict();
+export const platformPaidSchema = z.object({ reference: z.string().trim().min(1).max(100) }).strict();
+export const paymentWebhookSchema = z.object({
+  id: z.string().min(1).max(200), type: z.literal("payment.succeeded"), invoiceNumber: z.string().max(40), amount: z.number().positive(), reference: z.string().min(1).max(100),
+});
+
+// M15.2: feature switches
+const featureKey = z.enum(["self_service", "cases", "leave", "requests", "announcements", "attendance", "payroll"]);
+export const platformFeatureSchema = z.object({ orgId: uuidSchema.optional(), feature: z.union([featureKey, z.literal("maintenance")]), enabled: z.boolean().nullable() }).strict()
+  .refine((b) => !(b.feature === "maintenance" && b.orgId), { message: "maintenance is global" });
+export const platformFeaturesSchema = z.object({
+  items: z.array(z.object({ scope: z.enum(["global", "org"]), orgId: uuidSchema.nullable(), name: z.string().nullable(), feature: z.string(), enabled: z.boolean(), updatedAt: z.string() })),
 });

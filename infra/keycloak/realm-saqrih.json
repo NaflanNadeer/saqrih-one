@@ -62,6 +62,29 @@
       ]
     },
     {
+      "clientId": "saqrih-mobile",
+      "name": "Saqrih One",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "fullScopeAllowed": false,
+      "redirectUris": ["com.saqrih.one://signed-in"],
+      "webOrigins": [],
+      "attributes": { "pkce.code.challenge.method": "S256" },
+      "protocolMappers": [
+        {
+          "name": "amr",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-amr-mapper",
+          "config": { "id.token.claim": "true", "access.token.claim": "false" }
+        }
+      ]
+    },
+    {
       "clientId": "saqrih-invites",
       "name": "Creates accounts for invited people (worker only)",
       "enabled": true,

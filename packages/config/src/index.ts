@@ -17,10 +17,14 @@ const envSchema = z
     /** M9.1: any standard OpenID Connect provider (ADR-019). Exactly the `issuer` in its discovery document. */
     OIDC_ISSUER: z.string().url().optional(),
     OIDC_CLIENT_ID: z.string().min(1).optional(),
+    /** The mobile app's own public client. Unset: sign-in from the app is refused. */
+    OIDC_MOBILE_CLIENT_ID: z.string().min(1).optional(),
     /** Comma-separated `acr` values that mean MFA, if the provider does not send amr "mfa". */
     OIDC_MFA_ACR: z.string().default("").transform((v) => v.split(",").map((x) => x.trim()).filter(Boolean)),
     /** M9.3, worker only: the secret of Keycloak's `saqrih-invites` client. Without it invitations are not emailed. */
     KEYCLOAK_INVITE_SECRET: z.string().min(1).optional(),
+    /** A payment gateway's webhook signing secret (M15.1). Unset: no webhook. */
+    PAYMENT_WEBHOOK_SECRET: z.string().min(32).optional(),
     LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
     // M3: documents, files, reminders
     /** Master key for application-level encryption (document numbers, attachments, download links). */

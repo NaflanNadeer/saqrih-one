@@ -6,6 +6,13 @@ import { ApiError, api, requireWorkspace } from "@/lib/server";
 
 type Sp = Promise<Record<string, string | undefined>>;
 interface Board { columns: { status: string; count: number }[] }
+interface Dashboard {
+  people?: { active: number; joinedThisMonth: number };
+  requests?: { open: number; urgent: number };
+  leave?: { pending: number; awayToday: number };
+  attendance?: { clockedIn: number; unapprovedLastMonth: number };
+  payroll?: { month: string; state: "none" | "draft" | "approved" | "published" };
+}
 
 /** A number for a dashboard card, or "–" when the role may not see it. */
 async function count(fn: () => Promise<number>): Promise<number | string> {
@@ -41,6 +48,16 @@ export default async function Home({ searchParams }: { searchParams: Sp }) {
           count(unread).then((v) => ["/notifications", v, t("unread")] as const),
         ]);
 
+  // Today's work, for the parts this role may see (M14.1).
+  const d = ws.kind === "company" ? await api<Dashboard>(`${base}/dashboard`) : {};
+  const work: [string, number | string, string][] = [
+    ...(d.requests ? [["/requests", d.requests.open, t("dashRequests", { urgent: d.requests.urgent })] as [string, number, string]] : []),
+    ...(d.leave ? [["/leave", d.leave.pending, t("dashLeave", { away: d.leave.awayToday })] as [string, number, string]] : []),
+    ...(d.attendance ? [["/attendance", d.attendance.unapprovedLastMonth, t("dashAttendance", { n: d.attendance.clockedIn })] as [string, number, string]] : []),
+    ...(d.payroll ? [["/payroll", t(`dashPayroll_${d.payroll.state}`), t("dashPayrollMonth", { month: d.payroll.month })] as [string, string, string]] : []),
+    ...(d.people ? [["/employees", d.people.active, t("dashPeople", { n: d.people.joinedThisMonth })] as [string, number, string]] : []),
+  ];
+
   return (
     <>
       <h1>{ws.name}</h1>
@@ -51,6 +68,16 @@ export default async function Home({ searchParams }: { searchParams: Sp }) {
           <Card key={href} href={href} value={value} label={label} />
         ))}
       </Cards>
+      {work.length ? (
+        <>
+          <h2>{t("dashWork")}</h2>
+          <Cards>
+            {work.map(([href, value, label]) => (
+              <Card key={href} href={href} value={value} label={label} />
+            ))}
+          </Cards>
+        </>
+      ) : null}
     </>
   );
 }

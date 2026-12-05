@@ -1,0 +1,8 @@
+node_modules
+dist
+dist-native
+dist-android
+.expo
+expo-env.d.ts
+android
+ios

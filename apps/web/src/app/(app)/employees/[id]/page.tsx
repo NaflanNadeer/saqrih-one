@@ -2,6 +2,7 @@ import { WPS_BANKS } from "@saqrih/calculations";
 import { notFound } from "next/navigation";
 import { type DocumentItem, DocumentTable } from "@/components/documents";
 import { type EmployeeValues, EmployeeFields } from "@/components/forms";
+import { LeaveBalance, LeaveForm, LeaveTable, type LeaveView } from "@/components/leave";
 import { Empty, Flash, PostForm, Row, Stack } from "@/components/ui";
 import { getT } from "@/i18n/server";
 import { can } from "@/lib/permissions";
@@ -27,13 +28,14 @@ export default async function EmployeePage({ params, searchParams }: { params: P
   const e = r.data;
   const write = can(ws.role, "employee.write");
   const docWrite = can(ws.role, "document.write");
-  const [branches, departments, docs, types, self, { pay }] = await Promise.all([
+  const [branches, departments, docs, types, self, { pay }, leave] = await Promise.all([
     api<{ items: { id: string; name: string }[] }>(`${base}/branches`),
     api<{ items: { id: string; name: string }[] }>(`${base}/departments`),
     can(ws.role, "document.read") ? api<{ items: DocumentItem[] }>(`${base}/documents?employeeId=${id}&limit=200`) : Promise.resolve({ items: [] as DocumentItem[] }),
     docWrite ? api<{ items: DocType[] }>(`${base}/document-types`) : Promise.resolve({ items: [] as DocType[] }),
     api<{ status: "none" | "invited" | "active" | "suspended"; email: string | null }>(`${base}/employees/${id}/self-service`),
     can(ws.role, "payroll.read") ? api<{ pay: Pay | null }>(`${base}/employees/${id}/pay`) : Promise.resolve({ pay: null }),
+    can(ws.role, "leave.manage") ? api<LeaveView>(`${base}/employees/${id}/leave`) : Promise.resolve(null),
   ]);
   const back = `/employees/${id}`;
   return (
@@ -108,6 +110,35 @@ export default async function EmployeePage({ params, searchParams }: { params: P
               <p className="help">{t(pay ? "keepAccount" : "accountHelp")}</p>
             </PostForm>
           ) : null}
+        </section>
+      ) : null}
+      {leave ? (
+        <section>
+          <h2>{t("leave")}</h2>
+          <LeaveBalance t={t} balance={leave.balance} />
+          <LeaveTable t={t} lang={lang} items={leave.items} />
+          <h3>{t("leaveRecord")}</h3>
+          <LeaveForm t={t} action="/actions/leave/add" back={back} employeeId={e.id} />
+          <h3>{t("leaveSetBalance")}</h3>
+          <PostForm action="/actions/leave/balance" back={back}>
+            <input type="hidden" name="employeeId" value={e.id} />
+            <Row>
+              <label>
+                {t("leaveOpening")}
+                <input type="number" name="days" step="0.01" min={-366} max={366} required defaultValue={leave.account?.days} />
+              </label>
+              <label>
+                {t("leaveAsOf")}
+                <input type="date" name="asOf" required defaultValue={leave.account?.asOf} />
+              </label>
+              <label>
+                {t("leaveContract")}
+                <input type="number" name="contractDays" min={1} max={60} defaultValue={leave.account?.contractDays ?? undefined} />
+              </label>
+              <button className="secondary">{t("save")}</button>
+            </Row>
+            <p className="help">{t("leaveRule")}</p>
+          </PostForm>
         </section>
       ) : null}
       <section>

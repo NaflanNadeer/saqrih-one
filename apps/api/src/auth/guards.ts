@@ -4,11 +4,12 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  ServiceUnavailableException,
   SetMetadata,
   UnauthorizedException,
 } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
-import type { Permission } from "@saqrih/types";
+import { PERMISSION_FEATURE, type Permission } from "@saqrih/types";
 import { uuidSchema } from "@saqrih/validation";
 import { AuditService } from "../audit/audit.service";
 import { DbService } from "../db/db.service";
@@ -56,6 +57,9 @@ export interface ActiveMembership {
   role_key: string;
   mfa_required: boolean;
   permissions: string[];
+  features: string[];
+  maintenance: boolean;
+  kind: string;
 }
 
 /** The caller's ACTIVE membership in `orgId` with its permissions, or undefined. Checked live, never cached. */
@@ -63,7 +67,8 @@ export async function loadMembership(db: DbService, userId: string, orgId: strin
   return db.run({ userId, orgId }, async (c) => {
     const r = await c.query<ActiveMembership>(
       `select r.key as role_key, m.mfa_required,
-              coalesce(array_agg(rp.permission) filter (where rp.permission is not null), '{}') as permissions
+              coalesce(array_agg(rp.permission) filter (where rp.permission is not null), '{}') as permissions,
+              app_org_features($1) as features, app_maintenance() as maintenance, (select kind from organisation where id = $1) as kind
          from membership m
          join role r on r.id = m.role_id
          left join role_permission rp on rp.role_id = r.id
@@ -111,12 +116,18 @@ export class TenantGuard implements CanActivate {
     const row = await loadMembership(this.db, auth.userId, orgId);
     if (!row) throw await deny();
     if (row.mfa_required && !auth.mfa) throw new UnauthorizedException({ error: "mfa_required" });
+    // Maintenance: customers wait; Saqrih staff keep working (to end it).
+    if (row.maintenance && row.kind !== "platform") throw new ServiceUnavailableException({ error: "maintenance" });
 
+    const features = new Set(row.features);
+    const all = row.permissions as Permission[];
+    const blocked = all.filter((p) => PERMISSION_FEATURE[p] && !features.has(PERMISSION_FEATURE[p] as string));
     req.tenant = {
       userId: auth.userId,
       orgId,
       roleKey: row.role_key,
-      permissions: new Set(row.permissions as Permission[]),
+      permissions: new Set(all.filter((p) => !blocked.includes(p))),
+      blocked: new Set(blocked),
       requestId: req.requestId,
     };
     return true;
@@ -147,6 +158,7 @@ export class PermissionGuard implements CanActivate {
       outcome: "denied",
       requestId: req.requestId,
     });
+    if (t.blocked?.has(needed)) throw new ForbiddenException({ error: "plan_feature", feature: PERMISSION_FEATURE[needed] });
     throw new ForbiddenException({ error: "forbidden", permission: needed });
   }
 }

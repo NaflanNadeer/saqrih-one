@@ -22,7 +22,8 @@ export class OidcProvider {
 
   constructor(
     private readonly issuer: string,
-    private readonly clientId: string,
+    /** The web client and, when configured, the mobile app's. */
+    private readonly clientIds: string[],
     /** `acr` values that mean multi-factor, for providers that do not send `amr: ["mfa"]`. */
     private readonly mfaAcr: string[],
   ) {}
@@ -44,14 +45,14 @@ export class OidcProvider {
   async verify(idToken: string, nonce: string): Promise<OidcIdentity> {
     const { payload: p } = await jwtVerify(idToken, await this.keySet(), {
       issuer: this.issuer,
-      audience: this.clientId,
+      audience: this.clientIds,
       algorithms: ["RS256", "PS256", "ES256"], // never HS256 or none
       maxTokenAge: "5m",
       clockTolerance: 30,
       requiredClaims: ["sub", "exp", "iat", "nonce"],
     });
     if (p.nonce !== nonce) throw new Error("nonce mismatch");
-    if ((Array.isArray(p.aud) && p.aud.length > 1 && !p.azp) || (p.azp !== undefined && p.azp !== this.clientId)) throw new Error("wrong azp");
+    if ((Array.isArray(p.aud) && p.aud.length > 1 && !p.azp) || (p.azp !== undefined && !this.clientIds.includes(p.azp as string))) throw new Error("wrong azp");
     return {
       issuer: this.issuer,
       subject: p.sub as string,

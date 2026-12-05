@@ -2,7 +2,7 @@ import { employeeBody } from "@/lib/employee-body";
 import { formAction, str, uuidOr404 } from "@/lib/actions";
 import { ApiError, api, apiUpload, requireWorkspace } from "@/lib/server";
 
-type Handler = (form: FormData, base: string) => Promise<void | { to: string }>;
+type Handler = (form: FormData, base: string) => Promise<void | { to: string; error?: string }>;
 
 const IMPORT_MAX = 5 * 1024 * 1024;
 const ATTACH_MAX = 10 * 1024 * 1024;
@@ -26,8 +26,44 @@ const amounts = (f: FormData, keys: string[]) => Object.fromEntries(keys.map((k)
  * Every non-case form action, as an explicit table: one form → one API call. Not a generic proxy; an
  * unknown group/action is a 404. The API still decides whether the caller may do it.
  */
+/** An optional file field: undefined when nothing was chosen. */
+function optionalFile(f: FormData): File | undefined {
+  const file = f.get("file");
+  return file instanceof File && file.size > 0 ? fileOf(f, ATTACH_MAX) : undefined;
+}
+const sendFile = (path: string, file: File) => apiUpload(path, file, ATTACH_TYPES.has(file.type) ? file.type : "application/pdf");
+/** A comment, a file, or both, on an employee request. */
+async function requestReply(f: FormData, path: string): Promise<void> {
+  const file = optionalFile(f);
+  const text = str(f, "text");
+  if (!file && !text) throw new ApiError(400, "invalid_body");
+  if (file) await sendFile(`${path}/files`, file); // first: if it is refused, no comment says "attached"
+  if (text) await api(`${path}/comments`, { method: "POST", body: { text } });
+}
+
+const leaveBody = (f: FormData) => ({ type: str(f, "type"), startsOn: str(f, "startsOn"), endsOn: str(f, "endsOn"), ...(str(f, "note") ? { note: str(f, "note") } : {}) });
+
 const ACTIONS: Record<string, Record<string, Handler>> = {
   self: {
+    clockIn: async (_f, base) => void (await api(`${base}/self/attendance/clock-in`, { method: "POST" })),
+    clockOut: async (_f, base) => void (await api(`${base}/self/attendance/clock-out`, { method: "POST" })),
+    request: async (f, base) => {
+      const file = optionalFile(f);
+      const r = await api<{ id: string }>(`${base}/self/requests`, { method: "POST", body: { type: str(f, "type"), text: str(f, "text"), urgent: f.get("urgent") === "true" } });
+      const to = `/my/requests/${r.id}`;
+      try {
+        if (file) await sendFile(`${base}/self/requests/${r.id}/files`, file);
+      } catch (e) {
+        // The request stands; its page offers the file field again.
+        if (e instanceof ApiError) return { to, error: e.code };
+        throw e;
+      }
+      return { to };
+    },
+    requestReply: (f, base) => requestReply(f, `${base}/self/requests/${uuidOr404(str(f, "id"))}`),
+    requestWithdraw: async (f, base) => void (await api(`${base}/self/requests/${uuidOr404(str(f, "id"))}/withdraw`, { method: "POST" })),
+    leave: async (f, base) => void (await api(`${base}/self/leave`, { method: "POST", body: leaveBody(f) })),
+    leaveCancel: async (f, base) => void (await api(`${base}/self/leave/${uuidOr404(str(f, "id"))}/cancel`, { method: "POST" })),
     renew: async (f, base) => {
       const note = str(f, "note");
       const file = f.get("file");
@@ -146,6 +182,56 @@ const ACTIONS: Record<string, Record<string, Handler>> = {
     restore: async (f, base) => void (await api(`${base}/members/${uuidOr404(str(f, "id"))}`, { method: "PATCH", body: { status: "active" } })),
     cancel: async (f, base) => void (await api(`${base}/members/${uuidOr404(str(f, "id"))}`, { method: "DELETE" })),
   },
+  requests: {
+    reply: (f, base) => requestReply(f, `${base}/staff-requests/${uuidOr404(str(f, "id"))}`),
+    letter: async (f, base) => void (await api(`${base}/staff-requests/${uuidOr404(str(f, "id"))}/letter`, { method: "POST" })),
+    status: async (f, base) =>
+      void (await api(`${base}/staff-requests/${uuidOr404(str(f, "id"))}/status`, {
+        method: "POST",
+        body: { status: str(f, "status"), ...(str(f, "dueOn") ? { dueOn: str(f, "dueOn") } : {}), ...(str(f, "text") ? { text: str(f, "text") } : {}) },
+      })),
+  },
+  billing: {
+    start: async (f, base) => void (await api(`${base}/billing/start`, { method: "POST", body: { plan: str(f, "plan"), cycle: str(f, "cycle") } })),
+    change: async (f, base) => void (await api(`${base}/billing/change`, { method: "POST", body: { plan: str(f, "plan"), cycle: str(f, "cycle") } })),
+    cancel: async (_f, base) => void (await api(`${base}/billing/cancel`, { method: "POST" })),
+    resume: async (_f, base) => void (await api(`${base}/billing/resume`, { method: "POST" })),
+    discount: async (f, base) => void (await api(`${base}/billing/discount`, { method: "POST", body: { code: str(f, "code") } })),
+  },
+  platformBilling: {
+    feature: async (f, base) =>
+      void (await api(`${base}/platform/billing/features`, {
+        method: "POST",
+        body: { feature: str(f, "feature"), enabled: str(f, "enabled") === "" ? null : str(f, "enabled") === "true", ...(str(f, "orgId") ? { orgId: uuidOr404(str(f, "orgId")) } : {}) },
+      })),
+    paid: async (f, base) => void (await api(`${base}/platform/billing/invoices/${uuidOr404(str(f, "id"))}/paid`, { method: "POST", body: { reference: str(f, "reference") } })),
+    discount: async (f, base) =>
+      void (await api(`${base}/platform/billing/discounts`, {
+        method: "POST",
+        body: { code: str(f, "code"), percent: Number(str(f, "percent")), validUntil: str(f, "validUntil"), maxUses: Number(str(f, "maxUses")) },
+      })),
+  },
+  attendance: {
+    add: async (f, base) => void (await api(`${base}/employees/${uuidOr404(str(f, "employeeId"))}/attendance`, { method: "POST", body: attendanceBody(f) })),
+    correct: async (f, base) => void (await api(`${base}/attendance/${uuidOr404(str(f, "id"))}/correct`, { method: "POST", body: attendanceBody(f) })),
+    approve: async (f, base) => void (await api(`${base}/employees/${uuidOr404(str(f, "employeeId"))}/attendance/approve`, { method: "POST", body: { month: str(f, "month") } })),
+    reopen: async (f, base) => void (await api(`${base}/employees/${uuidOr404(str(f, "employeeId"))}/attendance/reopen`, { method: "POST", body: { month: str(f, "month") } })),
+  },
+  announcements: {
+    publish: async (f, base) => void (await api(`${base}/announcements`, { method: "POST", body: { title: str(f, "title"), body: str(f, "body"), needsAck: str(f, "needsAck") === "true" } })),
+    read: async (f, base) => void (await api(`${base}/announcements/${uuidOr404(str(f, "id"))}/read`, { method: "POST" })),
+    withdraw: async (f, base) => void (await api(`${base}/announcements/${uuidOr404(str(f, "id"))}/withdraw`, { method: "POST" })),
+  },
+  leave: {
+    decide: async (f, base) =>
+      void (await api(`${base}/leave/${uuidOr404(str(f, "id"))}/decide`, { method: "POST", body: { status: str(f, "status"), ...(str(f, "reason") ? { reason: str(f, "reason") } : {}) } })),
+    add: async (f, base) => void (await api(`${base}/employees/${uuidOr404(str(f, "employeeId"))}/leave`, { method: "POST", body: leaveBody(f) })),
+    balance: async (f, base) =>
+      void (await api(`${base}/employees/${uuidOr404(str(f, "employeeId"))}/leave-balance`, {
+        method: "PUT",
+        body: { days: Number(str(f, "days")), asOf: str(f, "asOf"), contractDays: str(f, "contractDays") ? Number(str(f, "contractDays")) : null },
+      })),
+  },
   payroll: {
     employer: async (f, base) =>
       void (await api(`${base}/payroll-employer`, {
@@ -173,6 +259,13 @@ const ACTIONS: Record<string, Record<string, Handler>> = {
         },
       })),
     approve: async (f, base) => void (await api(`${base}/payrolls/${uuidOr404(str(f, "id"))}/approve`, { method: "POST", body: { fingerprint: str(f, "fingerprint") } })),
+    salaries: async (f, base) => {
+      const file = fileOf(f, IMPORT_MAX);
+      const r = await apiUpload<{ errors: { row: number; code: string }[]; saved: number }>(`${base}/salaries`, file, /\.xlsx$/i.test(file.name) ? XLSX : "text/csv");
+      if (r.errors.length) return { to: `/payroll?rows=${r.errors.map((e) => `${e.row}.${e.code}`).join("-")}`, error: "salary_rows" };
+      return { to: `/payroll?salaries=${r.saved}` };
+    },
+    publish: async (f, base) => void (await api(`${base}/payrolls/${uuidOr404(str(f, "id"))}/publish`, { method: "POST" })),
     reopen: async (f, base) => void (await api(`${base}/payrolls/${uuidOr404(str(f, "id"))}/reopen`, { method: "POST" })),
   },
   platform: {
@@ -196,4 +289,10 @@ export async function POST(req: Request, ctx: { params: Promise<{ group: string;
     const { base } = await requireWorkspace();
     return handler(form, base);
   });
+}
+
+/** datetime-local inputs are Qatar time. */
+function attendanceBody(f: FormData) {
+  const at = (k: string) => (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(str(f, k)) ? `${str(f, k)}:00+03:00` : str(f, k));
+  return { startsAt: at("startsAt"), endsAt: at("endsAt"), reason: str(f, "reason") };
 }

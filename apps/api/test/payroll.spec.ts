@@ -178,6 +178,68 @@ test("reopening allows a correction and keeps the old file in the history", asyn
   expect(actions).toEqual(expect.arrayContaining(["payroll.approve", "payroll.download", "payroll.reopen", "payroll.line_update", "payroll.pay_update", "payroll.employer_update"]));
 });
 
+test("payslips: only once published, only one's own, and gone again when the payroll is reopened", async () => {
+  await withDb(OWNER_URL, (c) => c.query("update employee set user_id = $2 where id = $1", [employees[0], people.worker]));
+  const mine = async () => (await as("worker", "get", "/self/payslips")).body.items;
+  expect(await mine()).toEqual([]);
+  expect((await as("hr", "post", `/payrolls/${payroll}/publish`)).status).toBe(403);
+  expect((await as("finance", "post", `/payrolls/${payroll}/publish`)).status).toBe(200);
+  expect(await mine()).toEqual([
+    { month: "2026-11", days: 30, basic: 3000, housing: 500, food: 0, transport: 250.5, overtime: 0, overtimeHours: 0, otherIncome: 0, deductions: 0, deductionCode: null, net: 3750.5 },
+  ]);
+  expect((await as("finance", "get", "/self/payslips")).status).toBe(403);
+  // The same login in another company, or with nobody linked, gets nothing.
+  await withDb(OWNER_URL, (c) => c.query("update employee set user_id = null where id = $1", [employees[0]]));
+  expect(await mine()).toEqual([]);
+  await withDb(OWNER_URL, (c) => c.query("update employee set user_id = $2 where id = $1", [employees[0], people.worker]));
+  await as("finance", "post", `/payrolls/${payroll}/reopen`);
+  expect(await mine()).toEqual([]);
+  clock.now = ((now) => () => new Date(now().getTime() - 3_600_000))(clock.now); // another minute, another file name
+  expect((await as("finance", "post", `/payrolls/${payroll}/approve`, { fingerprint: (await view()).fingerprint })).status).toBe(200);
+  expect(await mine()).toEqual([]); // published again only when someone says so
+});
+
+test("salary sheet: every row or none; unchanged rows are not edits", async () => {
+  const { token } = await import("./helpers");
+  const upload = async (who: "hr" | "finance" | "admin", text: string) =>
+    http.post(`/orgs/${org}/salaries`).set("Authorization", `Bearer ${await token(people[who], org)}`).set("Content-Type", "text/csv").send(text);
+  const sheet = await as("hr", "get", "/salaries.csv");
+  expect(sheet.text).toContain("P-2,\"Second, Worker\",3000,500,0,250.5,\r\n");
+  expect((await upload("finance", sheet.text)).status).toBe(403);
+  expect((await upload("hr", "Staff No,Basic\nP-1,5")).body.error).toBe("missing_columns");
+  const editor = async (i: number) => withDb(OWNER_URL, async (c) => (await c.query("select updated_by, basic, bank, account_last4 from employee_pay where employee_id = $1", [employees[i]])).rows[0]);
+
+  // Sent back untouched by the admin: nothing is saved, and the admin has edited nothing.
+  expect((await upload("admin", sheet.text)).body).toMatchObject({ errors: [], saved: 0 });
+  expect((await editor(0)).updated_by).toBe(people.hr);
+
+  const head = "Staff No,Full Name,Basic,Housing,Food,Transport,IBAN\n";
+  const good = `P-1,,"3,100.50",500,,250.5,${iban("DOHB", "123456")}\n`;
+  const bad = await upload("hr", `${head}${good}P-1,,1,,,,\nX-9,,1,,,,\nP-2,,1e3,,,,\nP-2x,,,,,,\nP-3,,,5,,,\nQ-1,,10,,,,0012345678\n`);
+  expect(bad.body).toEqual({
+    errors: [{ row: 3, code: "duplicate" }, { row: 4, code: "staff_no" }, { row: 5, code: "amount" }, { row: 7, code: "basic" }, { row: 8, code: "iban" }],
+    saved: 0, unchanged: 0,
+  });
+  expect((await editor(0)).basic).toBe(300000);
+  expect((await upload("hr", head + good)).body).toEqual({ errors: [], saved: 1, unchanged: 0 });
+  expect(await editor(0)).toEqual({ updated_by: people.hr, basic: 310050, bank: "DBQ", account_last4: "3456" });
+  expect((await upload("hr", head + good)).body).toEqual({ errors: [], saved: 0, unchanged: 1 });
+});
+
+test("the next month is compared with the last approved file", async () => {
+  const nov = payroll;
+  const id = (await as("hr", "post", "/payrolls", { month: "2026-12" })).body.id;
+  await as("hr", "post", "/documents", { typeId: QID, employeeId: employees[2], number: "27822001002" });
+  await as("hr", "patch", `/payrolls/${id}/lines/${employees[1]}`, { ...LINE, included: false });
+  await as("hr", "patch", `/payrolls/${id}/lines/${employees[0]}`, { ...LINE, otherIncome: 400 });
+  const p = (await as("finance", "get", `/payrolls/${id}`)).body;
+  expect(p.previous).toEqual({ month: "2026-11", total: 7501, stopped: ["Second, Worker"] });
+  const warnings = p.issues.filter((i: { employeeId: string }) => employees.includes(i.employeeId)).map((i: { employeeId: string; code: string }) => [employees.indexOf(i.employeeId), i.code]);
+  expect(warnings).toEqual([[0, "account_changed"], [0, "net_changed"], [2, "new_person"]]);
+  expect((await view()).previous).toBeNull();
+  expect(payroll).toBe(nov);
+});
+
 test("production cannot download the file", async () => {
   const exports = app.get(WpsExports) as { enabled: boolean };
   exports.enabled = false;

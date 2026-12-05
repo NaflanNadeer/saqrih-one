@@ -17,6 +17,7 @@ Copy the file to Keycloak's `data/import` folder and start with `--import-realm`
 | --- | --- | --- | --- |
 | `OIDC_ISSUER` | yes | yes | `https://<keycloak>/realms/saqrih` |
 | `OIDC_CLIENT_ID` | yes | yes | `saqrih-web` |
+| `OIDC_MOBILE_CLIENT_ID` | yes | | `saqrih-mobile`, to allow sign-in from the mobile app |
 | `OIDC_CLIENT_SECRET` | | yes | as above |
 | `OIDC_MFA_SETUP` | | yes | `kc_action=CONFIGURE_TOTP` |
 | `WEB_PUBLIC_URL` | | yes | as `SAQRIH_WEB_URL` |
