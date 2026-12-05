@@ -1,0 +1,73 @@
+# One small always-free server for what Vercel cannot run: the worker (a process that never stops), Keycloak
+# (sign-in) and ClamAV (file scanning), plus Caddy for HTTPS. The web app and the API run on Vercel (vercel.json);
+# the database is Neon. See docs/runbooks/deploy-free.md.
+#   cp infra/free-server/.env.example infra/free-server/.env   (fill it in)
+#   docker compose -f infra/free-server/docker-compose.yml --env-file infra/free-server/.env up -d --build
+services:
+  migrate:
+    build: { context: ../.., dockerfile: infra/free-server/Dockerfile }
+    environment:
+      NODE_ENV: production
+      DATABASE_OWNER_URL: ${DATABASE_OWNER_URL}
+    command: ["node", "scripts/migrate.mjs"]
+  worker:
+    build: { context: ../.., dockerfile: infra/free-server/Dockerfile }
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      OIDC_ISSUER: https://${AUTH_HOST}/realms/saqrih
+      SCANNER: clamav
+      CLAMAV_HOST: clamav
+      STORAGE_DRIVER: s3
+      EMAIL_DRIVER: smtp
+    command: ["node", "apps/worker/dist/main.js"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      clamav: { condition: service_started }
+  keycloak-db:
+    image: postgres:16
+    restart: unless-stopped
+    environment: { POSTGRES_DB: keycloak, POSTGRES_USER: keycloak, POSTGRES_PASSWORD: "${KEYCLOAK_DB_PASSWORD}" }
+    volumes: ["kcdata:/var/lib/postgresql/data"]
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.4
+    restart: unless-stopped
+    command: ["start", "--import-realm"]
+    ports: ["127.0.0.1:8080:8080"] # admin console: ssh -L 8080:127.0.0.1:8080 <server>, then http://localhost:8080/admin
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://keycloak-db:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD}
+      KC_HOSTNAME: https://${AUTH_HOST}
+      KC_PROXY_HEADERS: xforwarded
+      KC_HTTP_ENABLED: "true"
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD}
+      JAVA_OPTS_KC_HEAP: "-Xms256m -Xmx768m"
+      SAQRIH_WEB_URL: ${WEB_URL}
+      SAQRIH_CLIENT_SECRET: ${OIDC_CLIENT_SECRET}
+      SAQRIH_INVITE_SECRET: ${KEYCLOAK_INVITE_SECRET}
+      SAQRIH_SMTP_HOST: ${SMTP_HOST}
+      SAQRIH_SMTP_PORT: ${SMTP_PORT}
+      SAQRIH_SMTP_FROM: ${SMTP_FROM}
+      SAQRIH_SMTP_USER: ${SMTP_USER}
+      SAQRIH_SMTP_PASSWORD: ${SMTP_PASSWORD}
+    volumes: ["../keycloak/realm-saqrih.json:/opt/keycloak/data/import/realm-saqrih.json:ro"]
+    depends_on: [keycloak-db]
+  clamav:
+    image: clamav/clamav:1.5.5
+    restart: unless-stopped
+    environment: { CLAMD_CONF_StreamMaxLength: 12M, CLAMD_CONF_AlertExceedsMax: "yes" }
+    volumes: ["signatures:/var/lib/clamav"]
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment: { AUTH_HOST: "${AUTH_HOST}" }
+    volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro", "caddy:/data"]
+volumes:
+  kcdata:
+  signatures:
+  caddy:

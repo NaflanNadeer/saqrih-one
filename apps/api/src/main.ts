@@ -8,7 +8,7 @@ async function main(): Promise<void> {
   const log = createLogger(config.LOG_LEVEL);
   const app = await createApp(config, log);
   await app.get(BlobStore).verifyPrivate();
-  await app.listen(config.PORT, "127.0.0.1");
+  await app.listen(config.PORT, config.HOST);
   log.info({ port: config.PORT, devAuth: config.DEV_AUTH_ENABLED }, "saqrih api listening");
 }
 

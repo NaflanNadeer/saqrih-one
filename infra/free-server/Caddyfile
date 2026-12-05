@@ -1,0 +1,8 @@
+# HTTPS certificates come from Let's Encrypt automatically. Point the sign-in name (AUTH_HOST) at this server first.
+{$AUTH_HOST} {
+	# The admin console and the master realm are not on the internet (use an SSH tunnel, see the runbook).
+	# /admin/realms/saqrih stays reachable: the worker creates invited accounts there with its own client.
+	@admin path /admin /admin/ /admin/master/* /admin/realms/master /admin/realms/master/* /realms/master/*
+	respond @admin 404
+	reverse_proxy keycloak:8080
+}

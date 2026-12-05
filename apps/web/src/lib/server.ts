@@ -16,7 +16,13 @@ const production = process.env.NODE_ENV === "production";
 const demo = process.env.WEB_DEMO === "local";
 
 export const config = {
-  apiUrl: process.env.API_URL ?? "http://127.0.0.1:3000",
+  /**
+   * The API's base URL. On Vercel it is the service binding (vercel.json), injected at runtime only, so it is read
+   * on every call rather than once at build time. No trailing slash: callers append paths starting with "/".
+   */
+  get apiUrl() {
+    return (process.env.API_URL ?? "http://127.0.0.1:3000").replace(/\/+$/, "");
+  },
   demo,
   /** Development sign-in (persona picker). Refused in a production build unless this is the local demo. */
   devAuth: process.env.WEB_DEV_AUTH === "true" && (!production || demo),

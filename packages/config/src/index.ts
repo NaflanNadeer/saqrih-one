@@ -8,6 +8,8 @@ const envSchema = z
   .object({
     NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
     PORT: z.coerce.number().int().positive().default(3000),
+    /** The address the API listens on. 0.0.0.0 only inside a container behind a reverse proxy. */
+    HOST: z.union([z.ipv4(), z.ipv6()]).default("127.0.0.1"),
     DATABASE_APP_URL: z.string().url(),
     DEV_AUTH_ENABLED: z
       .enum(["true", "false"])
