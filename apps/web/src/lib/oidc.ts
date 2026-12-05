@@ -20,8 +20,10 @@ const redirectUri = `${settings.publicUrl}/auth/oidc/callback`;
 
 async function discover(): Promise<{ authorization_endpoint: string; token_endpoint: string; end_session_endpoint?: string }> {
   const res = await fetch(`${settings.issuer.replace(/\/$/, "")}/.well-known/openid-configuration`, { cache: "no-store", signal: AbortSignal.timeout(5000) });
+  if (!res.ok) throw new Error(`discovery document: HTTP ${res.status} from ${settings.issuer}`);
   const d = (await res.json()) as { issuer?: string; authorization_endpoint: string; token_endpoint: string; end_session_endpoint?: string };
-  if (!res.ok || d.issuer !== settings.issuer) throw new Error("bad discovery document");
+  // Issuers are public values; saying both makes a missing or extra trailing slash obvious in the logs.
+  if (d.issuer !== settings.issuer) throw new Error(`OIDC_ISSUER is "${settings.issuer}" but the provider says "${d.issuer}": they must match exactly`);
   return d;
 }
 
@@ -77,9 +79,12 @@ export async function finishSignIn(params: URLSearchParams, cookie: string | und
     // Back from the provider's two-step set-up page (Keycloak): that visit did not use a code, so a fresh sign-in must.
     if (params.has("kc_action_status")) return { error: "again" };
     const s = await fetch(`${config.apiUrl}/auth/session`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ idToken, nonce }), cache: "no-store" });
-    const r = (await s.json()) as { token: string; expiresIn: number; error?: string };
+    const text = await s.text();
+    if (!s.ok) process.stderr.write(`sign-in: the API answered ${s.status}: ${text.slice(0, 300)}` + "\n");
+    const r = JSON.parse(text) as { token: string; expiresIn: number; error?: string };
     return s.ok ? r : { error: r.error === "not_invited" ? "not_invited" : "sign_in_failed" };
-  } catch {
+  } catch (e) {
+    process.stderr.write(`sign-in callback failed: ${e instanceof Error ? e.message : "unknown error"}` + "\n");
     return { error: "provider_unavailable" };
   }
 }
