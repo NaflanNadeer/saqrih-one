@@ -59,7 +59,7 @@ export const user = (s: Seed, orgKey: string, roleKey: string, nth = 0) => {
 export const issuer = new DevTokenVerifier(SECRET);
 export const token = (userId: string, org: string | null, mfa = true) => issuer.issue({ userId, orgId: org, mfa });
 
-export async function startApp(): Promise<{ app: INestApplication; http: ReturnType<typeof request> }> {
+export async function startApp(extra: Record<string, string> = {}): Promise<{ app: INestApplication; http: ReturnType<typeof request> }> {
   const config = loadConfig({
     NODE_ENV: "test",
     DATABASE_APP_URL: APP_URL,
@@ -68,6 +68,7 @@ export async function startApp(): Promise<{ app: INestApplication; http: ReturnT
     LOG_LEVEL: "info",
     DOCUMENT_MASTER_KEY: TEST_MASTER_KEY,
     STORAGE_DIR,
+    ...extra,
   });
   const log = createLogger("info", createWriteStream(LOG_FILE, { flags: "a" }));
   const app = await createApp(config, log);

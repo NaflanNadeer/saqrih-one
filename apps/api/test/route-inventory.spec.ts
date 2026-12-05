@@ -12,7 +12,8 @@ import { startApp } from "./helpers";
 // ADR-002 consequence, enforced: every route is either explicitly public (and on the allowlist), or
 // explicitly auth-only, or sits behind TenantGuard → PermissionGuard with a known permission key.
 // The payment webhook has no user: it is authenticated by its HMAC signature instead, and is off without a secret (M15.1).
-const PUBLIC_ALLOWLIST = ["GET /health", "GET /openapi.json", "POST /dev/token", "POST /auth/session", "POST /billing/webhook"];
+// The scheduled worker run has no user either: it needs CRON_SECRET and the worker role, and is off without them.
+const PUBLIC_ALLOWLIST = ["GET /health", "GET /openapi.json", "POST /dev/token", "POST /auth/session", "POST /billing/webhook", "POST /internal/worker/run"];
 // /files/:token: the signed link is checked against the caller, then membership and permission live.
 const AUTH_ONLY_ALLOWLIST = ["GET /me", "GET /files/:token", "PUT /auth/session", "DELETE /auth/session"];
 

@@ -12,6 +12,7 @@ import {
   EmailRejected,
   LocalBlobStore,
   MalwareScanner,
+  NoBlobStore,
   STORAGE_KEY_PATTERN,
   type ScanVerdict,
 } from "./providers";
@@ -163,7 +164,9 @@ export class SmtpEmailProvider extends EmailProvider {
 export const blobStoreFrom = (c: AppConfig): BlobStore =>
   c.STORAGE_DRIVER === "s3"
     ? new S3BlobStore({ endpoint: c.S3_ENDPOINT!, region: c.S3_REGION, bucket: c.S3_BUCKET!, accessKeyId: c.S3_ACCESS_KEY_ID!, secretAccessKey: c.S3_SECRET_ACCESS_KEY! })
-    : new LocalBlobStore(c.STORAGE_DIR!);
+    : c.STORAGE_DRIVER === "none"
+      ? new NoBlobStore()
+      : new LocalBlobStore(c.STORAGE_DIR!);
 
 export const scannerFrom = (c: AppConfig): MalwareScanner => (c.SCANNER === "clamav" ? new ClamAvScanner(c.CLAMAV_HOST!, c.CLAMAV_PORT) : new DevEicarScanner());
 

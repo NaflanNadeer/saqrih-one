@@ -22,6 +22,7 @@ import { BlobStore } from "./platform/providers";
 import { blobStoreFrom } from "./platform/services";
 import { WpsExports } from "./payroll/payroll.controller";
 import { FEATURE_CONTROLLERS, OpenApiController } from "./routes";
+import { ScheduledWorker } from "./worker/run.controller";
 
 export const LOGGER = "PINO_LOGGER";
 
@@ -54,6 +55,7 @@ function buildModule(config: AppConfig, log: Logger): DynamicModule {
       // No bank has accepted a test file yet, so production cannot download one (ADR-021).
       { provide: WpsExports, useValue: new WpsExports(config.NODE_ENV !== "production") },
       // A payment gateway's webhook exists only once its secret is configured (M15.1).
+      { provide: ScheduledWorker, useValue: new ScheduledWorker(config) },
       { provide: PaymentWebhookSecret, useValue: new PaymentWebhookSecret(config.PAYMENT_WEBHOOK_SECRET ?? null) },
       AuditService,
       TenantGuard,

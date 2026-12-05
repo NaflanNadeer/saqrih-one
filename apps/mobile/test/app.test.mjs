@@ -219,7 +219,11 @@ test("Arabic is laid out right to left; signing out, an ended session and no con
 test("the preview answers this computer only, and offers employees only", async () => {
   assert.ok(names.length >= 2);
   const { request } = await import("node:http");
-  const status = await new Promise((done) => request(`${APP}/people.json`, { headers: { host: "evil.test" } }, (r) => done(r.statusCode)).end());
+  const status = await new Promise((done) => request(`${APP}/people.json`, { headers: { host: "evil.test" } }, (r) => {
+    // Read the reply to the end, so the connection closes cleanly instead of being reset after the test.
+    r.resume();
+    r.on("end", () => done(r.statusCode));
+  }).on("error", () => done("reset")).end());
   assert.equal(status, 404);
   assert.match(await (await fetch(`${APP}/..%2f..%2fpackage.json`)).text(), /^<!DOCTYPE html>/i);
 });

@@ -14,6 +14,20 @@ export abstract class BlobStore {
   async verifyPrivate(): Promise<void> {}
 }
 
+/** STORAGE_DRIVER=none: no files are kept, so uploads are refused before anything is read (uploads_disabled). */
+export class NoBlobStore extends BlobStore {
+  readonly name = "none";
+  put(): Promise<void> {
+    return Promise.reject(new Error("uploads are disabled (STORAGE_DRIVER=none)"));
+  }
+  get(): Promise<Buffer> {
+    return Promise.reject(new Error("uploads are disabled (STORAGE_DRIVER=none)"));
+  }
+  delete(): Promise<void> {
+    return Promise.resolve();
+  }
+}
+
 /** Keys are made by the server only: no file names, no dots, nothing to traverse. */
 export const STORAGE_KEY_PATTERN = /^org\/[0-9a-f-]{36}\/att\/[0-9a-f-]{36}$/;
 

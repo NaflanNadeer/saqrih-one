@@ -21,6 +21,7 @@ import { StaffRequestsController } from "./requests/requests.controller";
 import { PlatformController, SupportAccessController, SupportRequestsController } from "./platform/platform.controller";
 import { buildOpenApi } from "./openapi/generate";
 import { RenewalSubmissionsController, SelfController, SelfServiceAccessController } from "./self/self-service.controller";
+import { WorkerRunController } from "./worker/run.controller";
 
 export const API_VERSION = "0.6.0";
 
@@ -57,6 +58,7 @@ export const FEATURE_CONTROLLERS: Type[] = [
   BillingController,
   PlatformBillingController,
   PaymentWebhookController,
+  WorkerRunController,
 ];
 
 @Controller()

@@ -9,7 +9,8 @@ const settings = {
   clientId: process.env.OIDC_CLIENT_ID ?? "",
   clientSecret: process.env.OIDC_CLIENT_SECRET ?? "",
   /** This site's public origin. Fixed by configuration, never taken from the Host header. */
-  publicUrl: (process.env.WEB_PUBLIC_URL ?? "").replace(/\/$/, ""),
+  // On Vercel, the production domain unless set.
+  publicUrl: (process.env.WEB_PUBLIC_URL ?? (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : "")).replace(/\/$/, ""),
 };
 /** Extra sign-in parameters that open the provider's own two-step set-up page. Keycloak: kc_action=CONFIGURE_TOTP */
 const mfaSetup = process.env.OIDC_MFA_SETUP ?? "";

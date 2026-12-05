@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import {
-  Body, ConflictException, Controller, ForbiddenException, Get, Headers, HttpCode, NotFoundException, Param, PayloadTooLargeException, Post, Query, Req, StreamableFile, UnsupportedMediaTypeException, UseGuards,
+  Body, ConflictException, Controller, ForbiddenException, Get, Headers, HttpCode, NotFoundException, Param, PayloadTooLargeException, Post, Query, Req, StreamableFile, ServiceUnavailableException,
+  UnsupportedMediaTypeException, UseGuards,
 } from "@nestjs/common";
 import { ATTACHMENT_MAX_BYTES } from "@saqrih/types";
 import {
@@ -123,6 +124,7 @@ export class StaffRequestsController {
   private async upload(req: AppRequest, requestId: string, body: unknown, fileName: string | undefined, own: boolean) {
     const t = requireTenant(req);
     const id = pathId(requestId);
+    if (this.store.name === "none") throw new ServiceUnavailableException({ error: "uploads_disabled" });
     if (!Buffer.isBuffer(body) || body.length === 0) throw new UnsupportedMediaTypeException({ error: "unsupported_file_type" });
     if (body.length > ATTACHMENT_MAX_BYTES) throw new PayloadTooLargeException({ error: "payload_too_large" });
     const type = sniffAttachmentType(body);

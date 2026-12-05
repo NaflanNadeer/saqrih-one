@@ -22,8 +22,10 @@ export interface WorkerDeps {
   store: BlobStore;
   scanner: MalwareScanner;
   email: EmailProvider;
-  /** Absent when no sign-in provider is connected (development): invitations are then not emailed. */
+  /** Keycloak only. Absent with any other provider (Auth0...): the invitation is then a plain email with a link. */
   accounts?: AccountProvider;
+  /** The web app's address, for that link. Absent too (development): invitations are not emailed. */
+  webUrl?: string;
   log: Logger;
 }
 
@@ -223,7 +225,7 @@ const emailNotification: JobHandler = async (deps, job) => {
 
 /** M9.3: an invitation → a sign-in account with an emailed set-up link, or a plain email if they already have one. */
 const inviteMember: JobHandler = async (deps, job) => {
-  if (!deps.accounts) return;
+  if (!deps.accounts && !deps.webUrl) return;
   const m = await deps.db.run({ ...SYSTEM, orgId: job.org_id }, async (c) =>
     (
       await c.query<{ invited_email: string; role_key: string; org_name: string }>(
@@ -235,6 +237,20 @@ const inviteMember: JobHandler = async (deps, job) => {
     ).rows[0],
   );
   if (!m) return; // cancelled, or already accepted
+  if (!deps.accounts) {
+    // The provider makes the account itself when they first sign in with this (verified) address.
+    await deps.email
+      .send({
+        id: job.id,
+        to: m.invited_email,
+        subject: "You have been invited to Saqrih One",
+        text: `${m.org_name} has invited you to its workspace on Saqrih One.\n\nSign in at ${deps.webUrl}/sign-in with this email address (${m.invited_email}). The invitation is only for this address.`,
+      })
+      .catch((e: unknown) => {
+        throw emailError(e);
+      });
+    return;
+  }
   const needsMfa = MFA_ROLES.includes(m.role_key);
   const result = await deps.accounts.invite(m.invited_email, needsMfa).catch(() => {
     throw new JobError("account_provider_error");

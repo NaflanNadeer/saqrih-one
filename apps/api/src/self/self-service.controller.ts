@@ -13,6 +13,7 @@ import {
   Post,
   Query,
   Req,
+  ServiceUnavailableException,
   UnsupportedMediaTypeException,
   UseGuards,
 } from "@nestjs/common";
@@ -153,6 +154,7 @@ export class SelfController {
   async attach(@Req() req: AppRequest, @Param("submissionId") submissionId: string, @Body() body: unknown, @Headers("x-file-name") fileName?: string) {
     const t = requireTenant(req);
     const id = pathId(submissionId);
+    if (this.store.name === "none") throw new ServiceUnavailableException({ error: "uploads_disabled" });
     if (!Buffer.isBuffer(body) || body.length === 0) throw new UnsupportedMediaTypeException({ error: "unsupported_file_type" });
     if (body.length > ATTACHMENT_MAX_BYTES) throw new PayloadTooLargeException({ error: "payload_too_large" });
     const type = sniffAttachmentType(body);

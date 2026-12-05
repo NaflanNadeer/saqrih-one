@@ -20,6 +20,7 @@ export function workerDeps(config: AppConfig, log = createLogger(config.LOG_LEVE
     ...(config.OIDC_ISSUER && config.OIDC_CLIENT_ID && config.KEYCLOAK_INVITE_SECRET
       ? { accounts: new KeycloakAccounts(config.OIDC_ISSUER, config.OIDC_CLIENT_ID, config.KEYCLOAK_INVITE_SECRET) }
       : {}),
+    ...(config.WEB_PUBLIC_URL ? { webUrl: config.WEB_PUBLIC_URL.replace(/\/$/, "") } : {}),
     log,
   };
 }

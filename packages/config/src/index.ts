@@ -31,8 +31,9 @@ const envSchema = z
     // M3: documents, files, reminders
     /** Master key for application-level encryption (document numbers, attachments, download links). */
     DOCUMENT_MASTER_KEY: base64Key,
-    /** "local" = encrypted blobs in STORAGE_DIR (development only). "s3" = any S3-compatible private bucket (ADR-020). */
-    STORAGE_DRIVER: z.enum(["local", "s3"]).default("local"),
+    /** "local" = encrypted blobs in STORAGE_DIR (development only). "s3" = any S3-compatible private bucket (ADR-020).
+     * "none" = no file uploads at all (they are refused), for a first deployment without a bucket or a scanner. */
+    STORAGE_DRIVER: z.enum(["local", "s3", "none"]).default("local"),
     STORAGE_DIR: z.string().min(1).optional(),
     S3_ENDPOINT: z.string().url().optional(),
     S3_REGION: z.string().min(1).default("us-east-1"),
@@ -56,13 +57,17 @@ const envSchema = z
     /** The worker's own role (saqrih_worker): the only one allowed to claim work across tenants. */
     DATABASE_WORKER_URL: z.string().url().optional(),
     WORKER_POLL_MS: z.coerce.number().int().min(200).max(60_000).default(2_000),
+    /** The web app's public address, for links in emails. On Vercel it defaults to the production domain. */
+    WEB_PUBLIC_URL: z.string().url().optional(),
+    /** Vercel's scheduler sends it; the scheduled worker run (POST /internal/worker/run) is refused without it. */
+    CRON_SECRET: z.string().min(32).optional(),
   })
   .superRefine((env, ctx) => {
     const need = (why: string, ...keys: (keyof typeof env)[]) => {
       for (const k of keys) if (!env[k]) ctx.addIssue({ code: "custom", message: `${k} is required when ${why}` });
     };
     if (env.STORAGE_DRIVER === "s3") need("STORAGE_DRIVER=s3", "S3_ENDPOINT", "S3_BUCKET", "S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY");
-    else need("STORAGE_DRIVER=local", "STORAGE_DIR");
+    else if (env.STORAGE_DRIVER === "local") need("STORAGE_DRIVER=local", "STORAGE_DIR");
     if (env.SCANNER === "clamav") need("SCANNER=clamav", "CLAMAV_HOST");
     if (env.EMAIL_DRIVER === "smtp") need("EMAIL_DRIVER=smtp", "SMTP_HOST", "SMTP_FROM");
     if (!env.SMTP_USER !== !env.SMTP_PASSWORD) ctx.addIssue({ code: "custom", message: "SMTP_USER and SMTP_PASSWORD go together" });
@@ -82,7 +87,8 @@ const envSchema = z
     }
     if (env.NODE_ENV === "production") {
       if (env.STORAGE_DRIVER === "local") ctx.addIssue({ code: "custom", message: "STORAGE_DRIVER=local is refused in production" });
-      if (env.SCANNER === "dev-eicar") ctx.addIssue({ code: "custom", message: "SCANNER=dev-eicar is refused in production" });
+      // With no storage nothing is ever uploaded, so there is nothing to scan.
+      if (env.SCANNER === "dev-eicar" && env.STORAGE_DRIVER !== "none") ctx.addIssue({ code: "custom", message: "SCANNER=dev-eicar is refused in production" });
       if (env.EMAIL_DRIVER === "capture") ctx.addIssue({ code: "custom", message: "EMAIL_DRIVER=capture is refused in production" });
       need("NODE_ENV=production", "OIDC_ISSUER");
       if (env.S3_ENDPOINT && !env.S3_ENDPOINT.startsWith("https://")) ctx.addIssue({ code: "custom", message: "S3_ENDPOINT must use https in production" });
@@ -95,9 +101,31 @@ const envSchema = z
 
 export type AppConfig = z.infer<typeof envSchema>;
 
+/**
+ * Values a host already provides, so they need not be typed in twice. Neon (the Vercel integration) gives
+ * DATABASE_URL as its owner role; the app and worker connect as their own roles (ADR-005) on the same host,
+ * with the passwords in DB_APP_PASSWORD and DB_WORKER_PASSWORD (scripts/vercel-setup.mjs creates the roles).
+ * Anything set explicitly wins.
+ */
+export function withDerived(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const out = { ...env };
+  const asRole = (role: string, password: string | undefined) => {
+    if (!env.DATABASE_URL || !password) return undefined;
+    const u = new URL(env.DATABASE_URL);
+    u.username = role;
+    u.password = password;
+    return u.toString();
+  };
+  out.DATABASE_APP_URL ??= asRole("saqrih_app", env.DB_APP_PASSWORD);
+  out.DATABASE_WORKER_URL ??= asRole("saqrih_worker", env.DB_WORKER_PASSWORD);
+  if (!out.WEB_PUBLIC_URL && env.VERCEL_PROJECT_PRODUCTION_URL) out.WEB_PUBLIC_URL = `https://${env.VERCEL_PROJECT_PRODUCTION_URL}`;
+  for (const k of Object.keys(out)) if (out[k] === undefined) delete out[k];
+  return out;
+}
+
 /** Parses and validates environment variables. Throws with field names only, never values. */
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
-  const parsed = envSchema.safeParse(env);
+  const parsed = envSchema.safeParse(withDerived(env));
   if (!parsed.success) {
     const fields = parsed.error.issues.map((i) => `${i.path.join(".") || "env"}: ${i.message}`).join("; ");
     throw new Error(`Invalid configuration: ${fields}`);

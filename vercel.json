@@ -14,10 +14,13 @@
       "root": "apps/api",
       "framework": "nestjs",
       "installCommand": "cd ../.. && pnpm install --frozen-lockfile",
-      "buildCommand": "cd ../.. && pnpm turbo run build --filter=@saqrih/api"
+      "buildCommand": "cd ../.. && pnpm turbo run build --filter=@saqrih/api && node scripts/vercel-setup.mjs"
     }
   },
   "rewrites": [
     { "source": "/(.*)", "destination": { "service": "web" } }
-  ]
+  ],
+  "schedules": {
+    "worker": { "schedule": "*/15 * * * *", "path": "/cron/worker" }
+  }
 }
