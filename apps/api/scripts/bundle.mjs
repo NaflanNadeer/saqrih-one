@@ -1,10 +1,10 @@
 // One self-contained file for hosts that do not carry node_modules along reliably (Vercel with a pnpm workspace):
-// dist/main.js (tsc output, decorator metadata included) plus every dependency → vercel/bundle.js, which vercel/main.js (committed: Vercel checks the entrypoint exists before building) loads.
+// dist/main.js (tsc output, decorator metadata included) plus every dependency → apps/api-vercel/bundle.js, which apps/api-vercel/main.js loads (the Vercel service root).
 import { build } from "esbuild";
 
 await build({
   entryPoints: ["dist/main.js"],
-  outfile: "vercel/bundle.js",
+  outfile: "../api-vercel/bundle.js",
   bundle: true,
   platform: "node",
   target: "node22",
@@ -19,4 +19,4 @@ await build({
     "pg-native", "pino-pretty",
   ],
 });
-console.log("bundle: vercel/bundle.js");
+console.log("bundle: apps/api-vercel/bundle.js");

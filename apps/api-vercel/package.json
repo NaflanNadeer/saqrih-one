@@ -1,0 +1,7 @@
+{
+  "name": "@saqrih/api-vercel",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Vercel's API service: main.js loads bundle.js, the API and all its dependencies in one file (built by apps/api: pnpm --filter @saqrih/api bundle).",
+  "main": "main.js"
+}

@@ -16,11 +16,10 @@
       ]
     },
     "api": {
-      "root": "apps/api",
+      "root": "apps/api-vercel",
       "framework": "nestjs",
       "installCommand": "cd ../.. && pnpm install --frozen-lockfile",
-      "buildCommand": "cd ../.. && pnpm turbo run build --filter=@saqrih/api && pnpm --filter @saqrih/api bundle && node scripts/vercel-setup.mjs",
-      "entrypoint": "vercel/main.js"
+      "buildCommand": "cd ../.. && pnpm turbo run build --filter=@saqrih/api && pnpm --filter @saqrih/api bundle && node scripts/vercel-setup.mjs"
     }
   },
   "rewrites": [
