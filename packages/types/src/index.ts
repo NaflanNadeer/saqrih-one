@@ -1,5 +1,5 @@
 /** Organisation kinds. Kind decides which modules an org can enable. */
-export const ORG_KINDS = ["company", "agency", "platform"] as const;
+export const ORG_KINDS = ["company", "agency", "platform", "personal"] as const;
 export type OrgKind = (typeof ORG_KINDS)[number];
 
 /**
@@ -93,6 +93,8 @@ export const BUILT_IN_ROLES = {
   // HR per employee (POST /orgs/:orgId/employees/:id/self-service), never through the general member invite.
   // org.read: the organisation's name and their own notifications; no employee or document data.
   employee_self: ["org.read", "self.read", "self.renewal.submit", "self.leave.request", "self.request", "self.attendance"],
+  // M16.1: the one member of a personal space: their own and their family's records and documents. Nothing else.
+  personal_owner: ["org.read", "employee.read", "employee.write", ...DOCUMENT_ADMIN],
 } as const satisfies Record<string, readonly Permission[]>;
 
 /** Which organisation kinds each built-in role may be granted in. Invites outside this are refused. */
@@ -107,6 +109,7 @@ export const ROLE_ORG_KINDS: Record<BuiltInRoleKey, readonly OrgKind[]> = {
   platform_admin: ["platform"],
   platform_support: ["platform"],
   employee_self: ["company"],
+  personal_owner: ["personal"],
 };
 
 export const EMPLOYEE_STATUSES = ["active", "inactive", "left"] as const;

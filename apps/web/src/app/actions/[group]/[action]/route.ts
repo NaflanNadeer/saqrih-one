@@ -268,6 +268,15 @@ const ACTIONS: Record<string, Record<string, Handler>> = {
     publish: async (f, base) => void (await api(`${base}/payrolls/${uuidOr404(str(f, "id"))}/publish`, { method: "POST" })),
     reopen: async (f, base) => void (await api(`${base}/payrolls/${uuidOr404(str(f, "id"))}/reopen`, { method: "POST" })),
   },
+  // M16.1: the people of a personal space.
+  family: {
+    add: async (f, base) =>
+      void (await api(`${base}/family`, {
+        method: "POST",
+        body: { fullName: str(f, "fullName"), relationship: str(f, "relationship"), ...(str(f, "nationality") ? { nationality: str(f, "nationality") } : {}) },
+      })),
+    remove: async (f, base) => void (await api(`${base}/family/${uuidOr404(str(f, "id"))}`, { method: "DELETE" })),
+  },
   platform: {
     create: async (f, base) =>
       void (await api(`${base}/platform/orgs`, {

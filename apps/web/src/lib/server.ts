@@ -135,7 +135,7 @@ export async function load<T>(fn: () => Promise<T>): Promise<{ data: T; denied?:
 
 export interface Workspace {
   orgId: string;
-  kind: "company" | "agency" | "platform";
+  kind: "company" | "agency" | "platform" | "personal";
   name: string;
   role: string;
   /** What the organisation's plan includes (M15.2). */

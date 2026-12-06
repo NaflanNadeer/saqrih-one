@@ -22,6 +22,15 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
           ["/platform/support", "supportAccess", can(ws.role, "support.request")],
           ["/platform/billing", "billing", can(ws.role, "platform.billing")],
         ]
+      : ws.kind === "personal"
+        ? [
+            // M16.1: a personal space: the family, their documents and the free tools. Nothing of a company's.
+            ["/family", "family", true],
+            ["/documents", "documents", true],
+            ["/calendar", "calendar", true],
+            ["/notifications", "notifications", true],
+            ["/tools", "freeTools", true],
+          ]
       : ws.role === "employee_self"
         ? [
             // A worker using self-service: their own documents only (M8).

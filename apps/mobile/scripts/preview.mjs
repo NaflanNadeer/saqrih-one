@@ -12,7 +12,7 @@ const dist = join(dirname(fileURLToPath(import.meta.url)), "..", "dist");
 const api = new URL(process.env.API_URL ?? "http://127.0.0.1:3000");
 const port = Number(process.argv[2] ?? 3002);
 const people = JSON.parse(readFileSync(process.env.DEV_PERSONAS_FILE, "utf8")).filter((p) => p.role === "employee_self");
-const files = new Set(readdirSync(dist, { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => `${join(f.parentPath, f.name).slice(dist.length).split(sep).join("/")}`));
+const files = new Set(readdirSync(dist, { recursive: true, withFileTypes: true }).filter((f) => f.isFile() || f.isSymbolicLink()) /* OneDrive turns synced files into reparse points */.map((f) => `${join(f.parentPath, f.name).slice(dist.length).split(sep).join("/")}`));
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".ttf": "font/ttf", ".ico": "image/x-icon", ".png": "image/png", ".json": "application/json" };
 
 createServer((req, res) => {

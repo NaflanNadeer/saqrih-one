@@ -27,6 +27,7 @@ async function count(fn: () => Promise<number>): Promise<number | string> {
 export default async function Home({ searchParams }: { searchParams: Sp }) {
   const { ws, base } = await requireWorkspace();
   if (ws.kind === "platform") redirect("/platform/orgs");
+  if (ws.kind === "personal") redirect("/family");
   if (ws.role === "employee_self") redirect("/my");
   const { t } = await getT();
   const q = await searchParams;
@@ -63,6 +64,10 @@ export default async function Home({ searchParams }: { searchParams: Sp }) {
       <h1>{ws.name}</h1>
       <Flash t={t} flash={q.flash} error={q.error} />
       {ws.kind === "company" ? <GettingStarted t={t} role={ws.role} base={base} /> : null}
+      {/* M16.1: anyone signed in can keep their own and their family's documents apart from their employer. */}
+      <form method="post" action="/auth/personal">
+        <button className="secondary">{t("openPersonalSpace")}</button> <span className="help">{t("personalSpaceHint")}</span>
+      </form>
       <Cards>
         {cards.map(([href, value, label]) => (
           <Card key={href} href={href} value={value} label={label} />

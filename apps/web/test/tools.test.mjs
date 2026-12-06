@@ -175,3 +175,13 @@ test("the WPS file checker is public, and its page never sends the file anywhere
   assert.match(r.headers.get("content-security-policy") ?? "", /connect-src 'self'/);
   assert.ok((await (await fetch(`${OFF}/tools`)).text()).includes('href="/tools/wps-check"'));
 });
+
+test("personal sign-up is public, asks only a name and an email, and says so plainly when the service is down", async () => {
+  const { status, body } = await get(OFF, "/signup");
+  assert.equal(status, 200);
+  assert.deepEqual([...body.matchAll(/<form[^>]*action="([^"]*)"/g)].map((m) => m[1]).filter((a) => a !== "/prefs/lang"), ["/signup/personal"]);
+  assert.deepEqual([...body.matchAll(/<input[^>]*name="([^"]*)"/g)].map((m) => m[1]).filter((n) => n !== "back" && n !== "lang"), ["name", "email"]);
+  const r = await fetch(`${OFF}/signup/personal`, { method: "POST", redirect: "manual", headers: { Origin: OFF, "Content-Type": "application/x-www-form-urlencoded" }, body: "back=%2Fsignup&name=A&email=a%40sample.test" });
+  assert.equal(r.status, 303);
+  assert.match(r.headers.get("location") ?? "", /\/signup\?error=provider_unavailable$/);
+});

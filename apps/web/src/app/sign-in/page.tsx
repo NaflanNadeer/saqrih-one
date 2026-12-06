@@ -27,9 +27,14 @@ export default async function SignIn({ searchParams }: { searchParams: Promise<R
           </p>
         ) : null}
         {oidcEnabled ? (
-          <p>
-            <a href="/auth/oidc/start">{t("signInProvider")}</a>
-          </p>
+          <>
+            <p>
+              <a href="/auth/oidc/start">{t("signInProvider")}</a>
+            </p>
+            <p>
+              <a href="/signup">{t("signUpLink")}</a>
+            </p>
+          </>
         ) : allowed ? (
           <>
             <h2>{config.demo ? t("demoTourTitle") : t("devSignInTitle")}</h2>

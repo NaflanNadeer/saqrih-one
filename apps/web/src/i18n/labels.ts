@@ -5,16 +5,17 @@ import type { Lang } from "./messages";
  * never translated or sent back; only its label. Arabic is a draft like the rest of the catalogue.
  * Unknown values (a status added later) fall back to the value with underscores as spaces.
  */
-type Groups = "renewalStatus" | "employeeStatus" | "quoteStatus" | "role" | "caseStatus" | "serviceType" | "importStatus" | "memberStatus" | "reminderStatus" | "grantStatus" | "caseEvent";
+type Groups = "relationship" | "renewalStatus" | "employeeStatus" | "quoteStatus" | "role" | "caseStatus" | "serviceType" | "importStatus" | "memberStatus" | "reminderStatus" | "grantStatus" | "caseEvent";
 type Table = Record<Groups, Record<string, string>>;
 
 const en: Table = {
+  relationship: { self: "Me", spouse: "Spouse", child: "Child", parent: "Parent", sibling: "Brother or sister", other: "Other" },
   renewalStatus: { pending: "Waiting for HR", accepted: "Accepted", rejected: "Not accepted" },
   employeeStatus: { active: "Active", inactive: "Inactive", left: "Left" },
   quoteStatus: { sent: "Awaiting approval", approved: "Approved", rejected: "Rejected", withdrawn: "Withdrawn" },
   role: {
     company_admin: "Company admin", hr_manager: "HR manager", pro_officer: "PRO officer", finance: "Finance", auditor: "Auditor",
-    agency_owner: "Agency owner", agency_officer: "Agency officer", platform_admin: "Saqrih admin", platform_support: "Saqrih support", employee_self: "Employee (self-service)",
+    agency_owner: "Agency owner", agency_officer: "Agency officer", platform_admin: "Saqrih admin", platform_support: "Saqrih support", employee_self: "Employee (self-service)", personal_owner: "Personal account",
   },
   caseStatus: { new: "New", awaiting_documents: "Awaiting documents", in_progress: "In progress", submitted: "Submitted", completed: "Completed", cancelled: "Cancelled" },
   serviceType: {
@@ -33,12 +34,13 @@ const en: Table = {
 };
 
 const ar: Table = {
+  relationship: { self: "أنا", spouse: "الزوج/الزوجة", child: "ابن/ابنة", parent: "أحد الوالدين", sibling: "أخ/أخت", other: "آخر" },
   renewalStatus: { pending: "بانتظار الموارد البشرية", accepted: "مقبول", rejected: "غير مقبول" },
   employeeStatus: { active: "نشط", inactive: "غير نشط", left: "غادر" },
   quoteStatus: { sent: "بانتظار الموافقة", approved: "موافق عليه", rejected: "مرفوض", withdrawn: "مسحوب" },
   role: {
     company_admin: "مدير الشركة", hr_manager: "مدير الموارد البشرية", pro_officer: "مسؤول العلاقات العامة", finance: "المالية", auditor: "مدقق",
-    agency_owner: "مالك الوكالة", agency_officer: "موظف الوكالة", platform_admin: "مسؤول صقرة", platform_support: "دعم صقرة", employee_self: "موظف (خدمة ذاتية)",
+    agency_owner: "مالك الوكالة", agency_officer: "موظف الوكالة", platform_admin: "مسؤول صقرة", platform_support: "دعم صقرة", employee_self: "موظف (خدمة ذاتية)", personal_owner: "حساب شخصي",
   },
   caseStatus: { new: "جديد", awaiting_documents: "بانتظار المستندات", in_progress: "قيد التنفيذ", submitted: "مُقدَّم", completed: "مكتمل", cancelled: "ملغى" },
   serviceType: {

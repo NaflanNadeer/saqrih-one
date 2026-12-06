@@ -243,8 +243,8 @@ const inviteMember: JobHandler = async (deps, job) => {
       .send({
         id: job.id,
         to: m.invited_email,
-        subject: "You have been invited to Saqrih One",
-        text: `${m.org_name} has invited you to its workspace on Saqrih One.\n\nSign in at ${deps.webUrl}/sign-in with this email address (${m.invited_email}). The invitation is only for this address.`,
+        subject: m.role_key === "personal_owner" ? "Your Saqrih One account" : "You have been invited to Saqrih One",
+        text: `${m.role_key === "personal_owner" ? "Your free personal space on Saqrih One is ready." : `${m.org_name} has invited you to its workspace on Saqrih One.`}\n\nSign in at ${deps.webUrl}/sign-in with this email address (${m.invited_email}). The invitation is only for this address.`,
       })
       .catch((e: unknown) => {
         throw emailError(e);
@@ -409,5 +409,7 @@ export async function runOnce(deps: WorkerDeps, now: Date = new Date(), handlers
   const purgedImportRows = await purgeStaleImports(deps, now);
   // Subscriptions: renew, lapse after the grace period, and remind a week ahead (M15.1). Idempotent.
   const billing = await deps.db.run({ ...SYSTEM, orgId: null }, async (c) => (await c.query<{ n: number }>("select app_billing_tick($1) as n", [qatarToday(now)])).rows[0]?.n ?? 0);
+  // Personal sign-ups nobody finished, after 14 days (M16.1).
+  await deps.db.run({ ...SYSTEM, orgId: null }, (c) => c.query("select app_personal_cleanup()"));
   return { reminders, jobs, purgedImportRows, billing };
 }
