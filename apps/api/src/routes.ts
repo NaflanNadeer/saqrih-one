@@ -20,6 +20,8 @@ import { AnnouncementsController } from "./announcements/announcements.controlle
 import { StaffRequestsController } from "./requests/requests.controller";
 import { PlatformController, SupportAccessController, SupportRequestsController } from "./platform/platform.controller";
 import { buildOpenApi } from "./openapi/generate";
+import { PlatformLeadsController, SiteController } from "./site/site.controller";
+import { EmployeeLinkCodeController, EmployerLinkController } from "./self/employer-link.controller";
 import { RenewalSubmissionsController, SelfController, SelfServiceAccessController } from "./self/self-service.controller";
 import { WorkerRunController } from "./worker/run.controller";
 import { FamilyController, PersonalDataController, PersonalSignupController } from "./personal/personal.controller";
@@ -50,6 +52,10 @@ export const FEATURE_CONTROLLERS: Type[] = [
   SelfController,
   RenewalSubmissionsController,
   SelfServiceAccessController,
+  EmployeeLinkCodeController,
+  EmployerLinkController,
+  SiteController,
+  PlatformLeadsController,
   PayrollController,
   LeaveController,
   StaffRequestsController,

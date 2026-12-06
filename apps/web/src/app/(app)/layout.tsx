@@ -19,6 +19,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
     ws.kind === "platform"
       ? [
           ["/platform/orgs", "organisations", can(ws.role, "platform.org.verify")],
+          ["/platform/leads", "leads", can(ws.role, "platform.org.verify")],
           ["/platform/support", "supportAccess", can(ws.role, "support.request")],
           ["/platform/billing", "billing", can(ws.role, "platform.billing")],
         ]
@@ -30,6 +31,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
             ["/calendar", "calendar", true],
             ["/notifications", "notifications", true],
             ["/tools", "freeTools", true],
+            ["/link", "linkEmployer", true],
           ]
       : ws.role === "employee_self"
         ? [
@@ -42,6 +44,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
             ["/announcements", "announcements", true],
             ["/notifications", "notifications", true],
             ["/tools", "freeTools", true],
+            ["/link", "linkEmployer", true],
           ]
         : ws.kind === "agency"
         ? [

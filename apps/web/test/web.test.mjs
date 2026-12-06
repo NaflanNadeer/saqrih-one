@@ -99,8 +99,8 @@ async function apiCall(k, role, path, init = {}, nth = 0) {
 }
 
 // ---------------------------------------------------------------------------
-test("without a session every page redirects to sign-in; sign-in in production has no dev personas", async () => {
-  for (const p of ["/", "/home", "/employees", "/cases"]) {
+test("without a session every app page redirects to sign-in (/ is the public website, M17.1); sign-in in production has no dev personas", async () => {
+  for (const p of ["/home", "/employees", "/cases", "/family", "/link", "/platform/leads"]) {
     const r = await page(p);
     assert.ok([303, 307, 308].includes(r.status), `${p} → ${r.status}`);
     assert.match(r.headers.get("location") ?? "", /\/sign-in/);
@@ -348,4 +348,63 @@ test("M16.2: a personal space offers a copy of its data, and deleting it needs t
   assert.match(gone.headers.get("location") ?? "", /\/sign-in\?deleted=1$/);
   assert.match(gone.headers.get("set-cookie") ?? "", /saqrih_session=;/);
   assert.match(await (await page("/sign-in?deleted=1")).text(), /have been deleted/);
+});
+
+test("M16.3: HR gives a link code; the person sees who is asking and what is shared, links, and ends it", async () => {
+  const hrCookie = await cookieFor("A", "hr_manager");
+  const hrAuth = { Authorization: `Bearer ${await tokenFor(userOf("A", "hr_manager").id, org("A"))}` };
+  const list = await (await fetch(`${API}/orgs/${org("A")}/employees?limit=50`, { headers: hrAuth })).json();
+  let emp;
+  for (const e of list.items) {
+    const st = await (await fetch(`${API}/orgs/${org("A")}/employees/${e.id}/self-service`, { headers: hrAuth })).json();
+    if (st.status === "none" && e.status !== "left") { emp = e.id; break; }
+  }
+  assert.ok(emp, "an employee without an account");
+  const post = (path, cookie, body = "") =>
+    fetch(`${WEB}${path}`, { method: "POST", redirect: "manual", headers: { cookie, Origin: WEB, "Content-Type": "application/x-www-form-urlencoded" }, body });
+  assert.match((await post("/actions/employees/linkCode", hrCookie, `back=%2Femployees%2F${emp}&id=${emp}`)).headers.get("location") ?? "", /flash/);
+  const code = /Code ([0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4})/.exec(await (await page(`/employees/${emp}`, hrCookie)).text())?.[1];
+  assert.ok(code, "the employee page shows the code");
+
+  const who = userOf("C", "hr_manager")?.id ?? userOf("B", "company_admin").id;
+  const opened = await fetch(`${API}/me/personal`, { method: "POST", headers: { Authorization: `Bearer ${await tokenFor(who, null)}` } });
+  const cookie = `saqrih_session=${await tokenFor(who, (await opened.json()).orgId)}`;
+  const consent = await (await page(`/link?code=${code}`, cookie)).text();
+  assert.match(consent, /wants to link with your account/);
+  assert.match(consent, /What stays private/);
+  assert.match((await page("/link?code=0000-0000-0000", cookie).then((r) => r.text())), /isn(&#x27;|')t valid/);
+
+  assert.match((await post("/auth/link", cookie, `code=${code}`)).headers.get("location") ?? "", /\/link\?flash=1$/);
+  const linked = await (await page("/link", cookie)).text();
+  assert.match(linked, /End link/);
+  const orgA = org("A");
+  assert.match((await post("/actions/link/end", cookie, `back=%2Flink&orgId=${orgA}`)).headers.get("location") ?? "", /\/link\?flash/);
+  assert.match(await (await page("/link", cookie)).text(), /No employer is linked/);
+});
+
+test("M17.1: the public website: pages, live prices, sitemap, and a demo request that reaches Saqrih staff", async () => {
+  const home = await page("/");
+  assert.equal(home.status, 200);
+  const html = await home.text();
+  assert.match(html, /Know before anything expires/);
+  assert.match(html, /href="\/signup"/);
+  assert.match(html, /<title>Saqrih One: documents, renewals/);
+  assert.match((await page("/", await cookieFor("A", "hr_manager"))).headers.get("location") ?? "", /\/home$/);
+
+  assert.match(await (await page("/pricing")).text(), /QAR 99 a month/);
+  for (const p of ["/product", "/security", "/terms", "/privacy", "/contact"]) assert.equal((await page(p)).status, 200, p);
+  assert.match(await (await page("/terms")).text(), /not yet been reviewed by a lawyer/);
+  assert.match(await (await page("/sitemap.xml")).text(), /\/pricing<\/loc>/);
+  assert.match(await (await page("/robots.txt")).text(), /Disallow: \/home/);
+
+  const email = `buyer-${Date.now()}@sample.test`;
+  const sent = await fetch(`${WEB}/contact/send`, {
+    method: "POST", redirect: "manual",
+    headers: { Origin: WEB, "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ kind: "demo", name: "Sample Buyer", email, company: "Sample Trading", employees: "40", lang: "en" }).toString(),
+  });
+  assert.match(sent.headers.get("location") ?? "", /\/contact\?sent=1$/);
+  assert.match(await (await page("/contact?sent=1")).text(), /We have your message/);
+  const staff = await (await page("/platform/leads", await cookieFor("P", "platform_admin"))).text();
+  assert.ok(staff.includes(email), "the message is listed for staff");
 });

@@ -123,6 +123,8 @@ const ACTIONS: Record<string, Record<string, Handler>> = {
       void (await api(`${base}/employees/${uuidOr404(str(f, "id"))}`, { method: "PATCH", body: { version: Number(str(f, "version")), ...employeeBody(f, false) } })),
     selfService: async (f, base) =>
       void (await api(`${base}/employees/${uuidOr404(str(f, "id"))}/self-service`, { method: "POST", body: { email: str(f, "email") } })),
+    linkCode: async (f, base) => void (await api(`${base}/employees/${uuidOr404(str(f, "id"))}/link-code`, { method: "POST" })),
+    linkCodeCancel: async (f, base) => void (await api(`${base}/employees/${uuidOr404(str(f, "id"))}/link-code`, { method: "DELETE" })),
   },
   documents: {
     create: async (f, base) => {
@@ -269,6 +271,9 @@ const ACTIONS: Record<string, Record<string, Handler>> = {
     reopen: async (f, base) => void (await api(`${base}/payrolls/${uuidOr404(str(f, "id"))}/reopen`, { method: "POST" })),
   },
   // M16.1: the people of a personal space.
+  link: {
+    end: async (f) => void (await api(`/me/employer-links/${uuidOr404(str(f, "orgId"))}`, { method: "DELETE" })),
+  },
   family: {
     add: async (f, base) =>
       void (await api(`${base}/family`, {
@@ -278,6 +283,7 @@ const ACTIONS: Record<string, Record<string, Handler>> = {
     remove: async (f, base) => void (await api(`${base}/family/${uuidOr404(str(f, "id"))}`, { method: "DELETE" })),
   },
   platform: {
+    leadHandled: async (f, base) => void (await api(`${base}/platform/leads/${uuidOr404(str(f, "id"))}/handled`, { method: "POST" })),
     create: async (f, base) =>
       void (await api(`${base}/platform/orgs`, {
         method: "POST",

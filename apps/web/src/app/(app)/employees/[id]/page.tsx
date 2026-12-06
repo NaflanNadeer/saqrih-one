@@ -28,7 +28,7 @@ export default async function EmployeePage({ params, searchParams }: { params: P
   const e = r.data;
   const write = can(ws.role, "employee.write");
   const docWrite = can(ws.role, "document.write");
-  const [branches, departments, docs, types, self, { pay }, leave] = await Promise.all([
+  const [branches, departments, docs, types, self, { pay }, leave, link] = await Promise.all([
     api<{ items: { id: string; name: string }[] }>(`${base}/branches`),
     api<{ items: { id: string; name: string }[] }>(`${base}/departments`),
     can(ws.role, "document.read") ? api<{ items: DocumentItem[] }>(`${base}/documents?employeeId=${id}&limit=200`) : Promise.resolve({ items: [] as DocumentItem[] }),
@@ -36,6 +36,7 @@ export default async function EmployeePage({ params, searchParams }: { params: P
     api<{ status: "none" | "invited" | "active" | "suspended"; email: string | null }>(`${base}/employees/${id}/self-service`),
     can(ws.role, "payroll.read") ? api<{ pay: Pay | null }>(`${base}/employees/${id}/pay`) : Promise.resolve({ pay: null }),
     can(ws.role, "leave.manage") ? api<LeaveView>(`${base}/employees/${id}/leave`) : Promise.resolve(null),
+    write && ws.kind === "company" ? api<{ code: string | null; expiresAt: string | null }>(`${base}/employees/${id}/link-code`) : Promise.resolve(null),
   ]);
   const back = `/employees/${id}`;
   return (
@@ -77,6 +78,29 @@ export default async function EmployeePage({ params, searchParams }: { params: P
               <button className="secondary">{t(self.status === "suspended" ? "restoreAccess" : "inviteSelf")}</button>
             </Row>
           </PostForm>
+        ) : null}
+        {link && self.status !== "active" && e.status !== "left" ? (
+          <>
+            <h3>{t("linkCode")}</h3>
+            <p className="help">{t("linkCodeHelp")}</p>
+            {link.code && link.expiresAt ? (
+              <p>
+                <strong>{t("linkCodeShow", { code: link.code, date: link.expiresAt.slice(0, 10) })}</strong>
+              </p>
+            ) : null}
+            <Row>
+              <PostForm action="/actions/employees/linkCode" back={back}>
+                <input type="hidden" name="id" value={e.id} />
+                <button className="secondary">{t(link.code ? "linkCodeNew" : "linkCodeCreate")}</button>
+              </PostForm>
+              {link.code ? (
+                <PostForm action="/actions/employees/linkCodeCancel" back={back}>
+                  <input type="hidden" name="id" value={e.id} />
+                  <button className="secondary">{t("linkCodeCancel")}</button>
+                </PostForm>
+              ) : null}
+            </Row>
+          </>
         ) : null}
       </section>
       {can(ws.role, "payroll.read") ? (

@@ -104,7 +104,7 @@ test("a worker lands on their own documents; the menu offers nothing else; compa
   const e = s.employees.find((x) => x.id === link.employeeId);
   assert.ok(my.body.includes(e.fullName) && my.body.includes(e.staffNo));
   const nav = my.body.match(/<nav[^>]*>(.*?)<\/nav>/s)[1];
-  assert.deepEqual([...nav.matchAll(/href="([^"]+)"/g)].map((m) => m[1]), ["/my", "/my/requests", "/my/leave", "/my/attendance", "/my/payslips", "/announcements", "/notifications", "/tools"]);
+  assert.deepEqual([...nav.matchAll(/href="([^"]+)"/g)].map((m) => m[1]), ["/my", "/my/requests", "/my/leave", "/my/attendance", "/my/payslips", "/announcements", "/notifications", "/tools", "/link"]);
   for (const p of ["/employees", "/documents", "/settings/members", "/renewals", "/payroll", "/leave", "/requests"]) {
     const r = await html(p, c);
     assert.ok(r.body.includes("You do not have permission") || r.status === 404, `${p}: ${r.status}`);
