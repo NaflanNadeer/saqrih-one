@@ -8,6 +8,7 @@ import {
   SetMetadata,
   UnauthorizedException,
 } from "@nestjs/common";
+import { MfaPolicy } from "./mfa-policy";
 import { Reflector } from "@nestjs/core";
 import { PERMISSION_FEATURE, type Permission } from "@saqrih/types";
 import { uuidSchema } from "@saqrih/validation";
@@ -90,6 +91,7 @@ export class TenantGuard implements CanActivate {
   constructor(
     private readonly db: DbService,
     private readonly audit: AuditService,
+    private readonly mfa: MfaPolicy,
   ) {}
 
   async canActivate(ctx: ExecutionContext): Promise<boolean> {
@@ -115,7 +117,7 @@ export class TenantGuard implements CanActivate {
 
     const row = await loadMembership(this.db, auth.userId, orgId);
     if (!row) throw await deny();
-    if (row.mfa_required && !auth.mfa) throw new UnauthorizedException({ error: "mfa_required" });
+    if (this.mfa.enforced && row.mfa_required && !auth.mfa) throw new UnauthorizedException({ error: "mfa_required" });
     // Maintenance: customers wait; Saqrih staff keep working (to end it).
     if (row.maintenance && row.kind !== "platform") throw new ServiceUnavailableException({ error: "maintenance" });
 

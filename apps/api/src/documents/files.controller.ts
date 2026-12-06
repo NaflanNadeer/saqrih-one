@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { MfaPolicy } from "../auth/mfa-policy";
 import { Controller, GoneException, Get, NotFoundException, Param, Req, StreamableFile, UnauthorizedException } from "@nestjs/common";
 import { errorResponseSchema } from "@saqrih/validation";
 import { z } from "zod";
@@ -27,6 +28,7 @@ export class FilesController {
     private readonly audit: AuditService,
     private readonly crypto: FieldCrypto,
     private readonly store: BlobStore,
+    private readonly mfa: MfaPolicy,
   ) {}
 
   @Get(":token")
@@ -56,7 +58,7 @@ export class FilesController {
 
     const m = await loadMembership(this.db, auth.userId, claims.o);
     if (!m || !m.permissions.includes("document.file.read")) throw notFound();
-    if (m.mfa_required && !auth.mfa) throw new UnauthorizedException({ error: "mfa_required" });
+    if (this.mfa.enforced && m.mfa_required && !auth.mfa) throw new UnauthorizedException({ error: "mfa_required" });
 
     const att = await this.db.run({ userId: auth.userId, orgId: claims.o }, async (c) =>
       (

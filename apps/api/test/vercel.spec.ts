@@ -2,7 +2,7 @@ import type { INestApplication } from "@nestjs/common";
 import { loadConfig, withDerived } from "@saqrih/config";
 import { runJobs } from "../src/worker/runner";
 import { ScheduledWorker, WorkerRunController } from "../src/worker/run.controller";
-import { APP_URL, STORAGE_DIR, TEST_MASTER_KEY, WORKER_URL, loadSeed, orgId, startApp, testWorkerDeps, tokenFor, type Seed } from "./helpers";
+import { APP_URL, STORAGE_DIR, TEST_MASTER_KEY, WORKER_URL, loadSeed, orgId, startApp, testWorkerDeps, token, tokenFor, user, type Seed } from "./helpers";
 
 // Running everything from one Vercel project: settings Neon and Vercel provide, uploads switched off,
 // invitations without Keycloak, and the scheduled worker run.
@@ -15,8 +15,8 @@ const PROD = {
 
 test("database addresses and the public URL come from what Neon and Vercel already provide; explicit values win", () => {
   const env = withDerived({ DATABASE_URL: "postgres://neondb_owner:owner@ep-1.neon.tech/neondb?sslmode=require", DB_APP_PASSWORD: "app-pw", DB_WORKER_PASSWORD: "w-pw", VERCEL_PROJECT_PRODUCTION_URL: "saqrih.vercel.app" });
-  expect(env.DATABASE_APP_URL).toBe("postgres://saqrih_app:app-pw@ep-1.neon.tech/neondb?sslmode=require");
-  expect(env.DATABASE_WORKER_URL).toBe("postgres://saqrih_worker:w-pw@ep-1.neon.tech/neondb?sslmode=require");
+  expect(env.DATABASE_APP_URL).toBe("postgres://saqrih_app:app-pw@ep-1.neon.tech/neondb?sslmode=verify-full");
+  expect(env.DATABASE_WORKER_URL).toBe("postgres://saqrih_worker:w-pw@ep-1.neon.tech/neondb?sslmode=verify-full");
   expect(env.WEB_PUBLIC_URL).toBe("https://saqrih.vercel.app");
   expect(withDerived({ DATABASE_URL: "postgres://o:o@h/d", DB_APP_PASSWORD: "x", DATABASE_APP_URL: "postgres://mine@h/d" }).DATABASE_APP_URL).toBe("postgres://mine@h/d");
   expect(withDerived({ DATABASE_URL: "postgres://o:o@h/d" }).DATABASE_APP_URL).toBeUndefined(); // never the owner role
@@ -35,9 +35,16 @@ describe("with the app", () => {
   let s: Seed;
   beforeAll(async () => {
     s = loadSeed();
-    ({ app, http } = await startApp({ STORAGE_DRIVER: "none" }));
+    ({ app, http } = await startApp({ STORAGE_DRIVER: "none", MFA_REQUIRED: "off" }));
   });
   afterAll(() => app.close());
+
+  test("MFA_REQUIRED=off: an admin signed in without two-step verification is let in (the owner's choice)", async () => {
+    const a = orgId(s, "A");
+    const r = await http.get(`/orgs/${a}`).set("Authorization", `Bearer ${await token(user(s, "A", "company_admin").id, a, false)}`);
+    expect(r.status).toBe(200);
+    expect(() => loadConfig({ ...BASE, MFA_REQUIRED: "none" })).toThrow(/MFA_REQUIRED/);
+  });
 
   test("uploads are refused when there is no storage", async () => {
     const a = orgId(s, "A");

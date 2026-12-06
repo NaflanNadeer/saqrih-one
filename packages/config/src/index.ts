@@ -57,6 +57,8 @@ const envSchema = z
     /** The worker's own role (saqrih_worker): the only one allowed to claim work across tenants. */
     DATABASE_WORKER_URL: z.string().url().optional(),
     WORKER_POLL_MS: z.coerce.number().int().min(200).max(60_000).default(2_000),
+    /** "roles" (default): admins and Saqrih staff must sign in with two-step verification. "off": the owner's choice to allow sign-in without it. */
+    MFA_REQUIRED: z.enum(["roles", "off"]).default("roles"),
     /** The web app's public address, for links in emails. On Vercel it defaults to the production domain. */
     WEB_PUBLIC_URL: z.string().url().optional(),
     /** Vercel's scheduler sends it; the scheduled worker run (POST /internal/worker/run) is refused without it. */
@@ -114,6 +116,8 @@ export function withDerived(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
     const u = new URL(env.DATABASE_URL);
     u.username = role;
     u.password = password;
+    // pg already treats "require" as full verification; saying so silences its warning on every cold start.
+    if (u.searchParams.get("sslmode") === "require") u.searchParams.set("sslmode", "verify-full");
     return u.toString();
   };
   out.DATABASE_APP_URL ??= asRole("saqrih_app", env.DB_APP_PASSWORD);
