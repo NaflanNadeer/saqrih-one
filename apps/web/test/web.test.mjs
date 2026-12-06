@@ -327,3 +327,25 @@ test("billing: the company admin sees the plan page, HR does not; Saqrih staff s
   assert.ok(staff.includes("/actions/platformBilling/discount"));
   assert.equal((await page("/files/invoice/00000000-0000-7000-8000-000000000000", await cookieFor("A", "company_admin"))).status, 404);
 });
+
+test("M16.2: a personal space offers a copy of its data, and deleting it needs the box ticked, then signs out", async () => {
+  const post = (path, cookie, body = "") =>
+    fetch(`${WEB}${path}`, { method: "POST", redirect: "manual", headers: { cookie, Origin: WEB, "Content-Type": "application/x-www-form-urlencoded" }, body });
+  const who = userOf("B", "hr_manager").id;
+  const opened = await fetch(`${API}/me/personal`, { method: "POST", headers: { Authorization: `Bearer ${await tokenFor(who, null)}` } });
+  const cookie = `saqrih_session=${await tokenFor(who, (await opened.json()).orgId)}`;
+
+  const family = await (await page("/family", cookie)).text();
+  assert.match(family, /Your data/);
+  assert.match(family, /href="\/files\/personal-export"/);
+  const copy = await page("/files/personal-export", cookie);
+  assert.equal(copy.status, 200);
+  assert.match(copy.headers.get("content-disposition") ?? "", /saqrih-one-my-data\.json/);
+  assert.equal((await copy.json()).format, "saqrih-one-personal-export/1");
+
+  assert.match((await post("/auth/personal/delete", cookie)).headers.get("location") ?? "", /\/family\?error=confirm_required$/);
+  const gone = await post("/auth/personal/delete", cookie, "confirm=yes");
+  assert.match(gone.headers.get("location") ?? "", /\/sign-in\?deleted=1$/);
+  assert.match(gone.headers.get("set-cookie") ?? "", /saqrih_session=;/);
+  assert.match(await (await page("/sign-in?deleted=1")).text(), /have been deleted/);
+});

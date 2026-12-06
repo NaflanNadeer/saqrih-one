@@ -20,6 +20,7 @@ export default async function SignIn({ searchParams }: { searchParams: Promise<R
         {q.expired ? <p role="status">{t("sessionExpired")}</p> : null}
         {q.workspace ? <p role="status">{t("noWorkspace")}</p> : null}
         {q.again ? <p role="status">{t("signInAgain")}</p> : null}
+        {q.deleted ? <p role="status">{t("spaceDeleted")}</p> : null}
         <Flash t={t} error={q.error} />
         {oidcEnabled && mfaSetupEnabled && q.error === "mfa_required" ? (
           <p>

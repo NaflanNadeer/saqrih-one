@@ -77,6 +77,19 @@ export default async function Family({ searchParams }: { searchParams: Promise<R
           </Row>
         </PostForm>
       </section>
+      <section>
+        <h2>{t("yourData")}</h2>
+        <p>{t("yourDataIntro")}</p>
+        <p><a href="/files/personal-export" download>{t("downloadCopy")}</a></p>
+        <h3>{t("deleteSpace")}</h3>
+        <p>{t("deleteSpaceHint")}</p>
+        <form method="post" action="/auth/personal/delete">
+          <label>
+            <input type="checkbox" name="confirm" value="yes" required /> {t("deleteSpaceConfirm")}
+          </label>
+          <button className="danger">{t("deleteSpace")}</button>
+        </form>
+      </section>
     </Stack>
   );
 }

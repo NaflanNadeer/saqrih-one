@@ -52,6 +52,8 @@ export const PERMISSIONS = [
   "self.attendance",
   "billing.manage",
   "platform.billing",
+  // M16.2: a personal space's own data: a copy, and deleting it for good.
+  "personal.manage",
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -94,7 +96,7 @@ export const BUILT_IN_ROLES = {
   // org.read: the organisation's name and their own notifications; no employee or document data.
   employee_self: ["org.read", "self.read", "self.renewal.submit", "self.leave.request", "self.request", "self.attendance"],
   // M16.1: the one member of a personal space: their own and their family's records and documents. Nothing else.
-  personal_owner: ["org.read", "employee.read", "employee.write", ...DOCUMENT_ADMIN],
+  personal_owner: ["org.read", "employee.read", "employee.write", ...DOCUMENT_ADMIN, "personal.manage"],
 } as const satisfies Record<string, readonly Permission[]>;
 
 /** Which organisation kinds each built-in role may be granted in. Invites outside this are refused. */

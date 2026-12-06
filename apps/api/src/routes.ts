@@ -22,7 +22,7 @@ import { PlatformController, SupportAccessController, SupportRequestsController 
 import { buildOpenApi } from "./openapi/generate";
 import { RenewalSubmissionsController, SelfController, SelfServiceAccessController } from "./self/self-service.controller";
 import { WorkerRunController } from "./worker/run.controller";
-import { FamilyController, PersonalSignupController } from "./personal/personal.controller";
+import { FamilyController, PersonalDataController, PersonalSignupController } from "./personal/personal.controller";
 
 export const API_VERSION = "0.6.0";
 
@@ -62,6 +62,7 @@ export const FEATURE_CONTROLLERS: Type[] = [
   WorkerRunController,
   PersonalSignupController,
   FamilyController,
+  PersonalDataController,
 ];
 
 @Controller()

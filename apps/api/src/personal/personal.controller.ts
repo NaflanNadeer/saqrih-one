@@ -8,6 +8,8 @@ import { DbService } from "../db/db.service";
 import { type AppRequest, requireAuth, requireTenant } from "../http/request";
 import { parseInput, pathId } from "../http/validate";
 import { ApiDoc } from "../openapi/api-doc";
+import { FieldCrypto } from "../platform/crypto";
+import { BlobStore } from "../platform/providers";
 
 const err = (description: string) => ({ description, schema: errorResponseSchema });
 export const RELATIONSHIPS = ["self", "spouse", "child", "parent", "sibling", "other"] as const;
@@ -24,6 +26,16 @@ const personSchema = z.object({
   documents: z.number().int(), nextExpiry: z.object({ type: z.string(), expiresOn: z.string(), documentId: z.string().uuid() }).nullable(),
 });
 const peopleSchema = z.object({ items: z.array(personSchema) });
+const exportDocSchema = z.object({
+  type: z.string(), typeName: z.string(), number: z.string().nullable(), issuedOn: z.string().nullable(), expiresOn: z.string().nullable(),
+  issuingAuthority: z.string().nullable(), archived: z.boolean(),
+  files: z.array(z.object({ fileName: z.string().nullable(), contentType: z.string(), sizeBytes: z.number().int(), uploadedAt: z.string() })),
+});
+const exportSchema = z.object({
+  format: z.literal("saqrih-one-personal-export/1"), exportedAt: z.string(), space: z.object({ name: z.string(), createdAt: z.string() }),
+  people: z.array(z.object({ fullName: z.string(), relationship: z.enum(RELATIONSHIPS), nationality: z.string().nullable(), documents: z.array(exportDocSchema) })),
+  otherDocuments: z.array(exportDocSchema),
+});
 
 /** M16.1: anyone can open a free personal space; inside it, the people of one family and their documents. */
 @Controller()
@@ -130,6 +142,77 @@ export class FamilyController {
     if (r === "not_found") throw new NotFoundException({ error: "not_found" });
     if (r === "has_documents") throw new ConflictException({ error: "has_documents" });
     await this.audit.record({ actorUserId: t.userId, orgId: t.orgId, action: "family.remove", resourceType: "employee", resourceId: id, outcome: "allowed", requestId: t.requestId });
+    return { ok: true };
+  }
+}
+
+const deleteSchema = z.object({ confirm: z.literal(true) }).strict();
+
+/** M16.2: the owner of a personal space takes a copy of everything in it, or deletes it for good. */
+@Controller("orgs/:orgId/personal")
+@UseGuards(TenantGuard, PermissionGuard)
+export class PersonalDataController {
+  constructor(
+    private readonly db: DbService,
+    private readonly audit: AuditService,
+    private readonly crypto: FieldCrypto,
+    private readonly store: BlobStore,
+  ) {}
+
+  /** Everything in the space, readable without Saqrih One: the people, their documents with full numbers, and the files' details. */
+  @Get("export")
+  @RequirePermission("personal.manage")
+  @ApiDoc({ tag: "personal", summary: "A copy of everything in a personal space (JSON; audited)", responses: { 200: { description: "OK", schema: exportSchema } } })
+  async export(@Req() req: AppRequest) {
+    const t = requireTenant(req);
+    const data = await this.db.run(t, async (c) => {
+      const space = (await c.query<{ legal_name: string; created_at: Date }>("select legal_name, created_at from organisation where id = $1", [t.orgId])).rows[0]!;
+      const people = (await c.query<{ id: string; full_name: string; relationship: string; nationality: string | null }>(
+        "select e.id, e.full_name, f.relationship, e.nationality from family_member f join employee e on e.id = f.employee_id where f.org_id = $1 order by f.relationship <> 'self', e.full_name",
+        [t.orgId])).rows;
+      const docs = (await c.query<{ id: string; employee_id: string | null; code: string; name: string; number_enc: Buffer | null; issued_on: string | null; expires_on: string | null; issuing_authority: string | null; archived: boolean }>(
+        `select d.id, d.employee_id, dt.code, dt.name, d.number_enc, d.issued_on::text, d.expires_on::text, d.issuing_authority, d.archived_at is not null as archived
+           from document d join document_type dt on dt.id = d.type_id where d.org_id = $1 order by d.expires_on nulls last, d.id`, [t.orgId])).rows;
+      const files = (await c.query<{ document_id: string; file_name: string | null; content_type: string; size_bytes: number; created_at: Date }>(
+        "select document_id, file_name, content_type, size_bytes, created_at from attachment where org_id = $1 and document_id is not null order by created_at", [t.orgId])).rows;
+      return { space, people, docs, files };
+    });
+    const doc = (d: (typeof data.docs)[number]) => ({
+      type: d.code, typeName: d.name,
+      number: d.number_enc ? this.crypto.decrypt(t.orgId, "doc-number", d.number_enc, d.id).toString("utf8") : null,
+      issuedOn: d.issued_on, expiresOn: d.expires_on, issuingAuthority: d.issuing_authority, archived: d.archived,
+      files: data.files.filter((f) => f.document_id === d.id).map((f) => ({ fileName: f.file_name, contentType: f.content_type, sizeBytes: f.size_bytes, uploadedAt: f.created_at.toISOString() })),
+    });
+    await this.audit.record({ actorUserId: t.userId, orgId: t.orgId, action: "personal.export", resourceType: "organisation", resourceId: t.orgId, outcome: "allowed", requestId: t.requestId });
+    return {
+      format: "saqrih-one-personal-export/1",
+      exportedAt: new Date().toISOString(),
+      space: { name: data.space.legal_name, createdAt: data.space.created_at.toISOString() },
+      people: data.people.map((p) => ({
+        fullName: p.full_name, relationship: p.relationship, nationality: p.nationality,
+        documents: data.docs.filter((d) => d.employee_id === p.id).map(doc),
+      })),
+      otherDocuments: data.docs.filter((d) => !d.employee_id).map(doc),
+    };
+  }
+
+  /** Deletes the space and everything in it. There is no undo: the request must say so. */
+  @Delete()
+  @RequirePermission("personal.manage")
+  @HttpCode(200)
+  @ApiDoc({ tag: "personal", summary: "Delete a personal space and everything in it, for good", body: deleteSchema, responses: { 200: { description: "OK", schema: z.object({ ok: z.boolean() }) }, 400: err("not_personal") } })
+  async remove(@Req() req: AppRequest, @Body() body: unknown) {
+    const t = requireTenant(req);
+    parseInput(deleteSchema, body);
+    const keys = await this.db.run(t, async (c) =>
+      (await c.query<{ storage_key: string }>("select storage_key from app_personal_delete($1)", [t.orgId])).rows.map((r) => r.storage_key),
+    ).catch((e: { message?: string }) => {
+      if (e.message === "saqrih:not_personal") throw new BadRequestException({ error: "not_personal" });
+      throw e;
+    });
+    // After the commit: a file whose removal fails is unreadable anyway, as its key belonged to the deleted space.
+    for (const k of keys) await this.store.delete(k).catch(() => undefined);
+    await this.audit.record({ actorUserId: t.userId, orgId: t.orgId, action: "personal.delete", resourceType: "organisation", resourceId: t.orgId, outcome: "allowed", requestId: t.requestId });
     return { ok: true };
   }
 }

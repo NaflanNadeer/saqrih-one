@@ -97,3 +97,52 @@ test("someone already signed in opens their own space once; at most 20 people; u
   expect((await withDb(OWNER_URL, (c) => c.query("select 1 from membership where invited_email = $1", [stale]))).rowCount).toBe(0);
   expect((await withDb(OWNER_URL, (c) => c.query("select 1 from organisation where id = $1", [first]))).rowCount).toBe(1); // a joined space stays
 });
+
+test("M16.2: the owner takes a full copy, then deletes the space for good; nobody else can do either", async () => {
+  const email = unique();
+  await signup(email);
+  const { org, user } = await join(email);
+  const me = { Authorization: `Bearer ${await token(user, org, false)}` };
+  const self = (await http.post(`/orgs/${org}/family`).set(me).send({ fullName: "Sample Person", relationship: "self" })).body.id as string;
+  const doc = await http.post(`/orgs/${org}/documents`).set(me).send({ typeId: QID, employeeId: self, number: "28435600001", expiresOn: inDays(90) });
+  expect(doc.status).toBe(201);
+
+  const copy = await http.get(`/orgs/${org}/personal/export`).set(me);
+  expect(copy.status).toBe(200);
+  expect(copy.body).toMatchObject({
+    format: "saqrih-one-personal-export/1",
+    space: { name: "Sample Person" },
+    people: [{ fullName: "Sample Person", relationship: "self", documents: [{ number: "28435600001", expiresOn: inDays(90), archived: false, files: [] }] }],
+    otherDocuments: [],
+  });
+
+  // Companies and their staff: neither.
+  const hr = { Authorization: `Bearer ${await tokenFor(s, "A", "hr_manager")}` };
+  expect((await http.get(`/orgs/${orgId(s, "A")}/personal/export`).set(hr)).status).toBe(403);
+  expect((await http.delete(`/orgs/${orgId(s, "A")}/personal`).set(hr).send({ confirm: true })).status).toBe(403);
+  expect((await http.get(`/orgs/${org}/personal/export`).set(hr)).status).toBe(404);
+
+  expect((await http.delete(`/orgs/${org}/personal`).set(me).send({})).status).toBe(400); // must say so
+  expect((await http.delete(`/orgs/${org}/personal`).set(me).send({ confirm: true })).body).toEqual({ ok: true });
+  const left = await withDb(OWNER_URL, async (c) => (await c.query<{ orgs: number; docs: number; users: number; audit: number }>(
+    `select (select count(*)::int from organisation where id = $1) as orgs, (select count(*)::int from document where org_id = $1) as docs,
+            (select count(*)::int from app_user where id = $2) as users,
+            (select count(*)::int from audit_event where org_id = $1 and action = 'personal.delete') as audit`, [org, user])).rows[0]);
+  expect(left).toEqual({ orgs: 0, docs: 0, users: 0, audit: 1 }); // nothing else used the account, so it went too
+  expect((await http.get(`/orgs/${org}/family`).set(me)).status).toBeGreaterThanOrEqual(401);
+});
+
+test("M16.2: deleting a personal space keeps an account that belongs to an employer too", async () => {
+  // Someone who also works for a company (a throwaway one, so no other suite sees the change).
+  const userId = uuidv7();
+  await withDb(OWNER_URL, async (c) => {
+    const company = uuidv7();
+    await c.query("insert into app_user (id, email, display_name) values ($1, $2, 'Sample Person')", [userId, unique()]);
+    await c.query("insert into organisation (id, kind, legal_name) values ($1, 'company', 'Sample Trading')", [company]);
+    await c.query("insert into membership (id, org_id, user_id, role_id, status) values ($1, $2, $3, (select id from role where org_id is null and key = 'hr_manager'), 'active')", [uuidv7(), company, userId]);
+  });
+  const org = (await http.post("/me/personal").set("Authorization", `Bearer ${await token(userId, null)}`)).body.orgId as string;
+  expect((await http.delete(`/orgs/${org}/personal`).set("Authorization", `Bearer ${await token(userId, org, false)}`).send({ confirm: true })).body).toEqual({ ok: true });
+  expect((await withDb(OWNER_URL, (c) => c.query("select 1 from app_user where id = $1", [userId]))).rowCount).toBe(1);
+  expect((await withDb(OWNER_URL, (c) => c.query("select 1 from organisation where id = $1", [org]))).rowCount).toBe(0);
+});
