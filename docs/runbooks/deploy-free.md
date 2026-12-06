@@ -27,7 +27,7 @@ In the Vercel project: **Storage → Create Database → Neon → Free**, and co
 3. **Authentication → Passwordless → Email**: turn it on, and enable it for this application. Under **Connections**, turn **off** "Username-Password-Authentication" for this application.
 
    Why: with passwords, a stranger could register an invited person's email address before they do. With an emailed code, only the person who reads that inbox can sign in.
-4. **Security → Multi-factor Auth**: turn on **One-time Password**, and set the policy to **Always**. Admins of companies and agencies, and Saqrih staff, are refused without two-step verification. Saqrih One checks this through the `amr: ["mfa"]` claim Auth0 sends.
+4. **Security → Multi-factor Auth**: turn on **One-time Password**, and set the policy to **Always**. Admins of companies and agencies, and Saqrih staff, are refused without two-step verification. Saqrih One checks this through the `amr: ["mfa"]` claim Auth0 sends. To allow sign-in with the emailed code only, set `MFA_REQUIRED=off` in Vercel. That's the owner's choice; the default stays on.
 
 Invitations from Saqrih One are emailed by the app itself, with a link to the sign-in page. The person signs in with the invited address, and Auth0 creates the account the first time.
 
