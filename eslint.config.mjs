@@ -2,7 +2,7 @@ import js from "@eslint/js";
 import tseslint from "typescript-eslint";
 
 export default tseslint.config(
-  { ignores: ["**/dist/**", "**/node_modules/**", "**/coverage/**", "**/.next/**", "**/next-env.d.ts", "**/.expo/**"] },
+  { ignores: ["**/dist/**", "**/node_modules/**", "**/coverage/**", "**/.next/**", "**/next-env.d.ts", "**/.expo/**", "apps/api/vercel/**"] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
@@ -13,7 +13,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ["scripts/**/*.mjs", "apps/web/test/**/*.mjs", "apps/mobile/**/*.mjs"],
+    files: ["scripts/**/*.mjs", "apps/api/scripts/**/*.mjs", "apps/web/test/**/*.mjs", "apps/mobile/**/*.mjs"],
     languageOptions: {
       globals: { process: "readonly", console: "readonly", URL: "readonly", URLSearchParams: "readonly", Buffer: "readonly", fetch: "readonly", setTimeout: "readonly", FormData: "readonly", Blob: "readonly" },
     },

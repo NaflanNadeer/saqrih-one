@@ -7,20 +7,34 @@
       "installCommand": "cd ../.. && pnpm install --frozen-lockfile",
       "buildCommand": "cd ../.. && pnpm turbo run build --filter=@saqrih/web",
       "bindings": [
-        { "type": "service", "service": "api", "format": "url", "env": "API_URL" }
+        {
+          "type": "service",
+          "service": "api",
+          "format": "url",
+          "env": "API_URL"
+        }
       ]
     },
     "api": {
       "root": "apps/api",
       "framework": "nestjs",
       "installCommand": "cd ../.. && pnpm install --frozen-lockfile",
-      "buildCommand": "cd ../.. && pnpm turbo run build --filter=@saqrih/api && node scripts/vercel-setup.mjs"
+      "buildCommand": "cd ../.. && pnpm turbo run build --filter=@saqrih/api && pnpm --filter @saqrih/api bundle && node scripts/vercel-setup.mjs",
+      "entrypoint": "vercel/main.js"
     }
   },
   "rewrites": [
-    { "source": "/(.*)", "destination": { "service": "web" } }
+    {
+      "source": "/(.*)",
+      "destination": {
+        "service": "web"
+      }
+    }
   ],
   "schedules": {
-    "worker": { "schedule": "*/15 * * * *", "path": "/cron/worker" }
+    "worker": {
+      "schedule": "*/15 * * * *",
+      "path": "/cron/worker"
+    }
   }
 }

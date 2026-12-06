@@ -9,3 +9,6 @@ coverage/
 .data/
 .next/
 next-env.d.ts
+
+# Vercel bundle of the API (apps/api/scripts/bundle.mjs)
+apps/api/vercel/

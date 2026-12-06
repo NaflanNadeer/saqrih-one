@@ -9,7 +9,8 @@
     "start": "node dist/main.js",
     "test": "jest --runInBand",
     "openapi": "node dist/openapi/write.js",
-    "worker": "node dist/worker/main.js"
+    "worker": "node dist/worker/main.js",
+    "bundle": "node scripts/bundle.mjs"
   },
   "dependencies": {
     "@nestjs/common": "11.2.12",
@@ -36,6 +37,7 @@
     "@types/node": "22.10.2",
     "@types/pg": "8.11.10",
     "@types/supertest": "6.0.2",
+    "esbuild": "0.25.12",
     "jest": "29.7.0",
     "supertest": "7.0.0",
     "ts-jest": "29.2.5",
