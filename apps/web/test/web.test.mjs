@@ -393,7 +393,7 @@ test("M17.1: the public website: pages, live prices, sitemap, and a demo request
 
   assert.match(await (await page("/pricing")).text(), /QAR 99 a month/);
   for (const p of ["/product", "/security", "/terms", "/privacy", "/contact"]) assert.equal((await page(p)).status, 200, p);
-  assert.match(await (await page("/terms")).text(), /not yet been reviewed by a lawyer/);
+  assert.doesNotMatch(await (await page("/terms")).text(), /not yet been reviewed by a lawyer/); // reviewed (owner, 2026-12-07)
   assert.match(await (await page("/sitemap.xml")).text(), /\/pricing<\/loc>/);
   assert.match(await (await page("/robots.txt")).text(), /Disallow: \/home/);
 

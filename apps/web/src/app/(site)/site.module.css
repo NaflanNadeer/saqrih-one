@@ -13,6 +13,5 @@
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: calc(var(--space) * 2); display: grid; gap: var(--space); align-content: start; }
 .card h2, .card h3 { margin: 0; font-size: 20px; }
 .price { font-size: 26px; font-weight: 800; margin: 0; }
-.draft { padding: calc(var(--space) * 1.5) calc(var(--space) * 2); border: 2px solid var(--due); border-radius: var(--radius); background: var(--surface); color: var(--due); font-weight: 700; }
 .footer { padding: calc(var(--space) * 2) calc(var(--space) * 3); border-block-start: 1px solid var(--border); background: var(--surface); color: var(--sage-strong); font-size: 14px; display: flex; flex-wrap: wrap; gap: calc(var(--space) * 2); }
 .footer p { margin: 0; margin-inline-end: auto; }

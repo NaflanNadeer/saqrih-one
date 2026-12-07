@@ -68,7 +68,6 @@ const en = {
     privacy: "We use these details only to reply to you.",
   },
   legal: {
-    draft: "Draft: this text has not yet been reviewed by a lawyer and may change before the general launch.",
     termsTitle: "Terms of use",
     terms: [
       { h: "The service", p: "Saqrih One helps you keep track of documents, expiry dates and staff records. It does not file anything with government systems for you." },
@@ -161,7 +160,6 @@ const ar: Copy = {
     privacy: "نستخدم هذه البيانات للرد عليك فقط.",
   },
   legal: {
-    draft: "مسودة: لم يراجع محامٍ هذا النص بعد، وقد يتغير قبل الإطلاق العام.",
     termsTitle: "شروط الاستخدام",
     terms: [
       { h: "الخدمة", p: "يساعدك صقرة ون على متابعة الوثائق وتواريخ الانتهاء وسجلات الموظفين. ولا يقدم أي معاملة إلى الأنظمة الحكومية نيابة عنك." },
