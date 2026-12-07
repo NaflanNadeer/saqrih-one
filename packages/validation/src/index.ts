@@ -583,6 +583,8 @@ export const platformOrgCreateSchema = z
     legalName: z.string().trim().min(1).max(200),
     crNo: z.string().trim().regex(/^[A-Za-z0-9/-]{1,30}$/),
     adminEmail,
+    /** M17.2: the referral code the enquiry came with, if any. */
+    refCode: z.string().trim().regex(/^[A-Za-z0-9]{8}$/).optional(),
   })
   .strict();
 

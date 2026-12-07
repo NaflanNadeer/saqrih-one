@@ -283,11 +283,13 @@ const ACTIONS: Record<string, Record<string, Handler>> = {
     remove: async (f, base) => void (await api(`${base}/family/${uuidOr404(str(f, "id"))}`, { method: "DELETE" })),
   },
   platform: {
+    referral: async (f, base) =>
+      void (await api(`${base}/platform/referrals/${uuidOr404(str(f, "id"))}`, { method: "POST", body: { status: str(f, "status") } })),
     leadHandled: async (f, base) => void (await api(`${base}/platform/leads/${uuidOr404(str(f, "id"))}/handled`, { method: "POST" })),
     create: async (f, base) =>
       void (await api(`${base}/platform/orgs`, {
         method: "POST",
-        body: { kind: str(f, "kind"), legalName: str(f, "legalName"), crNo: str(f, "crNo"), adminEmail: str(f, "adminEmail") },
+        body: { kind: str(f, "kind"), legalName: str(f, "legalName"), crNo: str(f, "crNo"), adminEmail: str(f, "adminEmail"), ...(str(f, "refCode") ? { refCode: str(f, "refCode") } : {}) },
       })),
     inviteAdmin: async (f, base) =>
       void (await api(`${base}/platform/orgs/${uuidOr404(str(f, "id"))}/invite-admin`, { method: "POST", body: { adminEmail: str(f, "adminEmail") } })),

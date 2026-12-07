@@ -98,19 +98,21 @@ export class PlatformController {
     tag: "platform-admin",
     summary: "Create a customer organisation (unverified) and invite its first admin by email",
     body: platformOrgCreateSchema,
-    responses: { 201: { description: "Created", schema: z.object({ id: z.string().uuid() }) }, 404: err("Not the platform workspace"), 409: err("cr_in_use") },
+    responses: { 201: { description: "Created (referral: whether the referral code was accepted)", schema: z.object({ id: z.string().uuid(), referral: z.enum(["linked", "refused"]).optional() }) }, 404: err("Not the platform workspace"), 409: err("cr_in_use") },
   })
   async create(@Req() req: AppRequest, @Body() body: unknown) {
     const t = requireTenant(req);
     const b = parseInput(platformOrgCreateSchema, body);
     const id = uuidv7();
+    let referral: "linked" | "refused" | undefined;
     await this.db.run(t, async (c) => {
       await assertPlatform(c);
       const r = (await c.query<{ r: string }>("select app_platform_create_org($1, $2, $3, $4, $5, $6) as r", [id, b.kind, b.legalName, b.crNo, uuidv7(), b.adminEmail])).rows[0]!.r;
       if (r !== "queued") throw new ConflictException({ error: r });
+      if (b.refCode) referral = (await c.query<{ ok: boolean }>("select app_platform_set_referrer($1, $2) as ok", [id, b.refCode])).rows[0]!.ok ? "linked" : "refused";
     });
     await this.recordBoth(t, id, "platform.org_create");
-    return { id };
+    return referral ? { id, referral } : { id };
   }
 
   @Post("orgs/:targetId/invite-admin")

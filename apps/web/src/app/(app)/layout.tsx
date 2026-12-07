@@ -20,6 +20,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
       ? [
           ["/platform/orgs", "organisations", can(ws.role, "platform.org.verify")],
           ["/platform/leads", "leads", can(ws.role, "platform.org.verify")],
+          ["/platform/referrals", "referrals", can(ws.role, "platform.billing")],
           ["/platform/support", "supportAccess", can(ws.role, "support.request")],
           ["/platform/billing", "billing", can(ws.role, "platform.billing")],
         ]
@@ -32,6 +33,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
             ["/notifications", "notifications", true],
             ["/tools", "freeTools", true],
             ["/link", "linkEmployer", true],
+            ["/referrals", "referrals", can(ws.role, "referral.read")],
           ]
       : ws.role === "employee_self"
         ? [
@@ -52,6 +54,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
             ["/clients", "clients", can(ws.role, "client.read")],
             ["/cases", "cases", can(ws.role, "case.read")],
             ["/notifications", "notifications", true],
+            ["/referrals", "referrals", can(ws.role, "referral.read")],
           ]
         : [
             ["/home", "home", true],
@@ -73,6 +76,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
             ["/settings/requirements", "requirements", can(ws.role, "report.read")],
             ["/settings/support", "supportRequests", can(ws.role, "support.approve")],
             ["/settings/billing", "billing", can(ws.role, "billing.manage")],
+            ["/referrals", "referrals", can(ws.role, "referral.read")],
           ];
 
   // Pages for features the plan does not include are left out of the menu (the API refuses them anyway).

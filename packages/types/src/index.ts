@@ -54,6 +54,8 @@ export const PERMISSIONS = [
   "platform.billing",
   // M16.2: a personal space's own data: a copy, and deleting it for good.
   "personal.manage",
+  // M17.2: the organisation's referral link and what it brought in.
+  "referral.read",
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -76,7 +78,7 @@ export const BUILT_IN_ROLES = {
   // Only the customer's admin can let Saqrih support in (break-glass approval).
   company_admin: [
     "org.read", "member.read", "member.invite", "audit.read", ...EMPLOYEE_ADMIN, ...DOCUMENT_ADMIN, "delegation.manage", ...CASE_FULL,
-    "report.read", "compliance.manage", "support.approve", "payroll.read", "payroll.write", "payroll.approve", "leave.manage", "request.manage", "announcement.manage", "attendance.manage", "billing.manage",
+    "report.read", "compliance.manage", "support.approve", "payroll.read", "payroll.write", "payroll.approve", "leave.manage", "request.manage", "announcement.manage", "attendance.manage", "billing.manage", "referral.read",
   ],
   hr_manager: ["org.read", "member.read", ...EMPLOYEE_ADMIN, ...DOCUMENT_ADMIN, ...CASE_FULL, "report.read", "compliance.manage", "payroll.read", "payroll.write", "leave.manage", "request.manage", "announcement.manage", "attendance.manage"],
   // Plan matrix: PRO officers edit employee documents and view images; finance and auditors see
@@ -86,7 +88,7 @@ export const BUILT_IN_ROLES = {
   finance: ["org.read", "employee.read", "employee.export", "document.read", "case.read", "case.approve", "report.read", "payroll.read", "payroll.approve"],
   auditor: ["org.read", "member.read", "audit.read", "employee.read", "employee.export", "document.read", "case.read", "report.read"],
   // Agency roles reach client data only through an active delegation, and only within its scopes.
-  agency_owner: ["org.read", "member.read", "member.invite", "audit.read", "client.read", "case.read", "case.write", "billing.manage"],
+  agency_owner: ["org.read", "member.read", "member.invite", "audit.read", "client.read", "case.read", "case.write", "billing.manage", "referral.read"],
   agency_officer: ["org.read", "client.read", "case.read", "case.write"],
   // Saqrih platform staff. No customer data except through an approved, expiring, read-only break-glass grant.
   platform_admin: ["org.read", "member.read", "member.invite", "audit.read", "platform.org.verify", "support.request", "platform.billing"],
@@ -96,7 +98,7 @@ export const BUILT_IN_ROLES = {
   // org.read: the organisation's name and their own notifications; no employee or document data.
   employee_self: ["org.read", "self.read", "self.renewal.submit", "self.leave.request", "self.request", "self.attendance"],
   // M16.1: the one member of a personal space: their own and their family's records and documents. Nothing else.
-  personal_owner: ["org.read", "employee.read", "employee.write", ...DOCUMENT_ADMIN, "personal.manage"],
+  personal_owner: ["org.read", "employee.read", "employee.write", ...DOCUMENT_ADMIN, "personal.manage", "referral.read"],
 } as const satisfies Record<string, readonly Permission[]>;
 
 /** Which organisation kinds each built-in role may be granted in. Invites outside this are refused. */

@@ -5,10 +5,11 @@ import type { Lang } from "./messages";
  * never translated or sent back; only its label. Arabic is a draft like the rest of the catalogue.
  * Unknown values (a status added later) fall back to the value with underscores as spaces.
  */
-type Groups = "relationship" | "renewalStatus" | "employeeStatus" | "quoteStatus" | "role" | "caseStatus" | "serviceType" | "importStatus" | "memberStatus" | "reminderStatus" | "grantStatus" | "caseEvent";
+type Groups = "relationship" | "referralStatus" | "renewalStatus" | "employeeStatus" | "quoteStatus" | "role" | "caseStatus" | "serviceType" | "importStatus" | "memberStatus" | "reminderStatus" | "grantStatus" | "caseEvent";
 type Table = Record<Groups, Record<string, string>>;
 
 const en: Table = {
+  referralStatus: { none: "No reward (not a paying plan)", pending: "Waiting for their first payment", eligible: "Reward due", rewarded: "Reward given", rejected: "Not eligible" },
   relationship: { self: "Me", spouse: "Spouse", child: "Child", parent: "Parent", sibling: "Brother or sister", other: "Other" },
   renewalStatus: { pending: "Waiting for HR", accepted: "Accepted", rejected: "Not accepted" },
   employeeStatus: { active: "Active", inactive: "Inactive", left: "Left" },
@@ -34,6 +35,7 @@ const en: Table = {
 };
 
 const ar: Table = {
+  referralStatus: { none: "لا مكافأة (ليست باقة مدفوعة)", pending: "بانتظار أول دفعة", eligible: "المكافأة مستحقة", rewarded: "مُنحت المكافأة", rejected: "غير مؤهل" },
   relationship: { self: "أنا", spouse: "الزوج/الزوجة", child: "ابن/ابنة", parent: "أحد الوالدين", sibling: "أخ/أخت", other: "آخر" },
   renewalStatus: { pending: "بانتظار الموارد البشرية", accepted: "مقبول", rejected: "غير مقبول" },
   employeeStatus: { active: "نشط", inactive: "غير نشط", left: "غادر" },

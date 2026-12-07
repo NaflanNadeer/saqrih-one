@@ -18465,6 +18465,12 @@
                               "string",
                               "null"
                             ]
+                          },
+                          "refCode": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
                           }
                         },
                         "required": [
@@ -18477,7 +18483,8 @@
                           "message",
                           "lang",
                           "createdAt",
-                          "handledAt"
+                          "handledAt",
+                          "refCode"
                         ],
                         "additionalProperties": false
                       }
@@ -18744,7 +18751,7 @@
         ],
         "responses": {
           "201": {
-            "description": "Created",
+            "description": "Created (referral: whether the referral code was accepted)",
             "content": {
               "application/json": {
                 "schema": {
@@ -18754,6 +18761,13 @@
                       "type": "string",
                       "format": "uuid",
                       "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "referral": {
+                      "type": "string",
+                      "enum": [
+                        "linked",
+                        "refused"
+                      ]
                     }
                   },
                   "required": [
@@ -18851,6 +18865,10 @@
                     "maxLength": 254,
                     "format": "email",
                     "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                  },
+                  "refCode": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9]{8}$"
                   }
                 },
                 "required": [
@@ -19088,6 +19106,318 @@
             }
           }
         }
+      }
+    },
+    "/orgs/{orgId}/platform/referrals": {
+      "get": {
+        "operationId": "PlatformReferrals_list",
+        "tags": [
+          "site"
+        ],
+        "summary": "Referral rewards: due ones first",
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "orgId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "orgName": {
+                            "type": "string"
+                          },
+                          "referrerId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "referrerName": {
+                            "type": "string"
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "pending",
+                              "eligible",
+                              "rewarded",
+                              "rejected"
+                            ]
+                          },
+                          "createdAt": {
+                            "type": "string"
+                          },
+                          "eligibleAt": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "orgId",
+                          "orgName",
+                          "referrerId",
+                          "referrerName",
+                          "status",
+                          "createdAt",
+                          "eligibleAt"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid token, or MFA required for this role (error: mfa_required)"
+          },
+          "403": {
+            "description": "The role lacks the required permission (audited)"
+          },
+          "404": {
+            "description": "Not found. Other organisations' resources are indistinguishable from missing ones"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "x-permission": "platform.billing"
+      }
+    },
+    "/orgs/{orgId}/platform/referrals/{targetId}": {
+      "post": {
+        "operationId": "PlatformReferrals_decide",
+        "tags": [
+          "site"
+        ],
+        "summary": "Record a referral reward as given (once due) or refused",
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "targetId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid token, or MFA required for this role (error: mfa_required)"
+          },
+          "403": {
+            "description": "The role lacks the required permission (audited)"
+          },
+          "404": {
+            "description": "not_found (or not due yet)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "requestId"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "x-permission": "platform.billing",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "rewarded",
+                      "rejected"
+                    ]
+                  }
+                },
+                "required": [
+                  "status"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/orgs/{orgId}/referrals": {
+      "get": {
+        "operationId": "Referrals_summary",
+        "tags": [
+          "site"
+        ],
+        "summary": "This organisation's referral code, and who signed up through it",
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "personalSignups": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "customers": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "since": {
+                            "type": "string"
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "none",
+                              "pending",
+                              "eligible",
+                              "rewarded",
+                              "rejected"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "since",
+                          "status"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "personalSignups",
+                    "customers",
+                    "items"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid token, or MFA required for this role (error: mfa_required)"
+          },
+          "403": {
+            "description": "The role lacks the required permission (audited)"
+          },
+          "404": {
+            "description": "Not found. Other organisations' resources are indistinguishable from missing ones"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "x-permission": "referral.read"
       }
     },
     "/orgs/{orgId}/renewal-submissions": {
@@ -26243,6 +26573,10 @@
                       "en",
                       "ar"
                     ]
+                  },
+                  "ref": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9]{8}$"
                   }
                 },
                 "required": [
@@ -26398,6 +26732,10 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 120
+                  },
+                  "ref": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9]{8}$"
                   }
                 },
                 "required": [

@@ -408,3 +408,33 @@ test("M17.1: the public website: pages, live prices, sitemap, and a demo request
   const staff = await (await page("/platform/leads", await cookieFor("P", "platform_admin"))).text();
   assert.ok(staff.includes(email), "the message is listed for staff");
 });
+
+test("M17.2: a referral link is remembered for the sign-up; the referrer sees it; staff see rewards", async () => {
+  const admin = await cookieFor("A", "company_admin");
+  const ref = await (await page("/referrals", admin)).text();
+  const code = /\/r\/([A-Z0-9]{8})/.exec(ref)?.[1];
+  assert.ok(code, "the page shows the link");
+  assert.match(ref, /Reward terms/);
+  assert.match(ref, /Personal accounts opened through your link: (\d+)/);
+  const before = Number(/opened through your link: (\d+)/.exec(ref)[1]);
+
+  const visit = await page(`/r/${code.toLowerCase()}`);
+  assert.equal(visit.status, 303);
+  const cookie = (visit.headers.get("set-cookie") ?? "").split(";")[0];
+  assert.equal(cookie, `saqrih_ref=${code}`);
+  assert.equal((await page("/r/not-a-code")).headers.get("set-cookie"), null);
+  const signup = await fetch(`${WEB}/signup/personal`, {
+    method: "POST", redirect: "manual",
+    headers: { cookie, Origin: WEB, "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ back: "/signup", name: "Sample Friend", email: `friend-${Date.now()}@sample.test` }).toString(),
+  });
+  assert.equal(signup.status, 303);
+  const now = Number(/opened through your link: (\d+)/.exec(await (await page("/referrals", admin)).text())[1]);
+  assert.equal(now, before + 1);
+
+  assert.equal((await page("/referrals", await cookieFor("A", "hr_manager"))).status, 200); // shown as not allowed
+  assert.doesNotMatch(await (await page("/referrals", await cookieFor("A", "hr_manager"))).text(), /\/r\/[A-Z0-9]{8}/);
+  const staff = await cookieFor("P", "platform_admin");
+  assert.match(await (await page("/platform/orgs", staff)).text(), /name="refCode"/);
+  assert.equal((await page("/platform/referrals", staff)).status, 200);
+});

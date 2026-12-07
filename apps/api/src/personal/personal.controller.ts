@@ -13,7 +13,7 @@ import { BlobStore } from "../platform/providers";
 
 const err = (description: string) => ({ description, schema: errorResponseSchema });
 export const RELATIONSHIPS = ["self", "spouse", "child", "parent", "sibling", "other"] as const;
-const signupSchema = z.object({ email: z.string().trim().email().max(254), name: z.string().trim().min(1).max(120) }).strict();
+const signupSchema = z.object({ email: z.string().trim().email().max(254), name: z.string().trim().min(1).max(120), ref: z.string().trim().regex(/^[A-Za-z0-9]{8}$/).optional() }).strict();
 const signupResultSchema = z.object({ outcome: z.enum(["check_email"]) });
 const openResultSchema = z.object({ orgId: z.string().uuid() });
 const personCreateSchema = z.object({
@@ -50,7 +50,12 @@ export class PersonalSignupController {
   async signup(@Body() body: unknown) {
     const input = parseInput(signupSchema, body);
     const r = await this.db.run({ userId: "", orgId: null }, async (c) =>
-      (await c.query<{ r: string }>("select app_personal_signup($1, $2, $3, $4) as r", [uuidv7(), uuidv7(), input.email, input.name])).rows[0]!.r);
+      {
+        const out = (await c.query<{ r: string }>("select app_personal_signup($1, $2, $3, $4) as r", [uuidv7(), uuidv7(), input.email, input.name])).rows[0]!.r;
+        // M17.2: a sign-up through someone's referral link. Same answer either way.
+        if (out === "queued" && input.ref) await c.query("select app_personal_signup_referral($1, $2)", [input.email, input.ref]);
+        return out;
+      });
     if (r === "busy") throw new ServiceUnavailableException({ error: "busy" });
     return { outcome: "check_email" as const };
   }

@@ -78,6 +78,10 @@ export default async function PlatformOrgs({ searchParams }: { searchParams: Pro
             {t("firstAdminEmail")}
             <input type="email" name="adminEmail" required maxLength={254} />
           </label>
+          <label>
+            {t("referralCode")}
+            <input name="refCode" maxLength={8} pattern="[A-Za-z0-9]{8}" autoComplete="off" />
+          </label>
           <button>{t("createOrganisation")}</button>
         </Row>
       </PostForm>

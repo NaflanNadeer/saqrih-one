@@ -2,7 +2,7 @@ import { Denied, Empty, Flash, PostForm, Stack } from "@/components/ui";
 import { getT } from "@/i18n/server";
 import { api, load, requireWorkspace } from "@/lib/server";
 
-interface Lead { id: string; kind: "demo" | "contact"; name: string; email: string; company: string | null; employees: number | null; message: string | null; lang: string; createdAt: string; handledAt: string | null }
+interface Lead { id: string; kind: "demo" | "contact"; name: string; email: string; company: string | null; employees: number | null; message: string | null; lang: string; createdAt: string; handledAt: string | null; refCode: string | null }
 
 /** M17.1: Saqrih staff follow up the website's contact and demo requests. */
 export default async function PlatformLeads({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
@@ -24,7 +24,7 @@ export default async function PlatformLeads({ searchParams }: { searchParams: Pr
           <tbody>
             {r.data.items.map((l) => (
               <tr key={l.id}>
-                <td>{l.createdAt.slice(0, 16).replace("T", " ")}<br />{t(l.kind === "demo" ? "leadDemo" : "leadContact")} · {l.lang.toUpperCase()}</td>
+                <td>{l.createdAt.slice(0, 16).replace("T", " ")}<br />{t(l.kind === "demo" ? "leadDemo" : "leadContact")} · {l.lang.toUpperCase()}{l.refCode ? <><br />{t("referralCode")}: {l.refCode}</> : null}</td>
                 <td>{l.name}<br /><a href={`mailto:${l.email}`}>{l.email}</a>{l.company ? <><br />{l.company}{l.employees ? ` (${l.employees})` : ""}</> : null}</td>
                 <td>{l.message ?? "—"}</td>
                 <td>
