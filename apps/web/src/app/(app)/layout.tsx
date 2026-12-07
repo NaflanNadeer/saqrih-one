@@ -1,9 +1,12 @@
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import { AgencyBrandBanner, agencyBrand } from "@/components/agency-brand";
+import { listContent } from "@/components/content";
 import { DemoBanner, PostForm } from "@/components/ui";
 import type { MessageKey } from "@/i18n/messages";
 import { getT } from "@/i18n/server";
+import { UPDATE_SEEN_COOKIE } from "@/lib/actions";
 import { can } from "@/lib/permissions";
 import { config, getMe, sessionToken } from "@/lib/server";
 import s from "./shell.module.css";
@@ -93,6 +96,9 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   const brand = ws.kind === "agency" ? await agencyBrand(`/orgs/${ws.orgId}`, ws.orgId) : null;
   const included = (href: string) => !ws.features || !FEATURE[href] || ws.features.includes(FEATURE[href]);
   if (ws.kind === "platform") links.push(["/platform/features", "features", can(ws.role, "platform.billing")]);
+  // M17.6: Saqrih's newest product update, until the person dismisses it.
+  const latest = (await listContent("update", lang))[0];
+  const update = latest && (await cookies()).get(UPDATE_SEEN_COOKIE)?.value !== latest.slug ? latest : null;
 
   return (
     <div className={s.shell}>
@@ -134,6 +140,15 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
       </nav>
       {lang === "ar" ? <p className={s.draft} role="note">{t("draftArabic")}</p> : null}
       <main id="main" className={s.main}>
+        {update ? (
+          <aside className={s.update} aria-labelledby="whats-new">
+            <strong id="whats-new">{t("whatsNew")}</strong> <a href={`/updates/${update.slug}`}>{update.title}</a>
+            <PostForm action="/prefs/update-seen" back="/home">
+              <input type="hidden" name="slug" value={update.slug} />
+              <button className="secondary" aria-label={`${t("dismiss")}: ${update.title}`}>{t("dismiss")}</button>
+            </PostForm>
+          </aside>
+        ) : null}
         {brand ? <AgencyBrandBanner brand={brand} agencyId={ws.orgId} t={t} heading="agencyWorkspace" /> : null}
         {children}
       </main>

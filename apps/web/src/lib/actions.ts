@@ -79,3 +79,6 @@ export function uuidOr404(v: string): string {
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v)) throw new ApiError(404, "not_found");
   return v;
 }
+
+/** M17.6: the slug of the newest product update the person dismissed. */
+export const UPDATE_SEEN_COOKIE = "saqrih_update_seen";

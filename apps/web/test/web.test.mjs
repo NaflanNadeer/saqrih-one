@@ -492,4 +492,19 @@ test("M17.4: help on the website; staff write a guide, a second person publishes
   assert.match(live, /Annual leave/);
   assert.match(live, /Art\. 79/);
   assert.match(await (await page(`/platform/content/${id}`, admin)).text(), /Versions/);
+
+  // M17.6: a published product update shows inside the app until the person dismisses it.
+  const uslug = `whats-new-${Date.now()}`;
+  const made = await post("/actions/content/create", admin, { back: "/platform/content", kind: "update", lang: "en", slug: uslug, title: "Sample product update", summary: "Sample", body: "Sample text", sources: "" });
+  const uid = /\/platform\/content\/([0-9a-f-]{36})/.exec(made.headers.get("location") ?? "")?.[1];
+  await post("/actions/content/move", admin, { back: `/platform/content/${uid}`, id: uid, action: "submit" });
+  await post("/actions/content/move", support, { back: `/platform/content/${uid}`, id: uid, action: "publish" });
+  const hr = await cookieFor("A", "hr_manager");
+  const shown = await (await page("/home", hr)).text();
+  assert.match(shown, /What(&#x27;|')s new:/);
+  assert.match(shown, new RegExp(`href="/updates/${uslug}"`));
+  const dismissed = await post("/prefs/update-seen", hr, { back: "/home", slug: uslug });
+  const seen = /saqrih_update_seen=([^;]+)/.exec(dismissed.headers.get("set-cookie") ?? "")?.[1];
+  assert.equal(seen, uslug);
+  assert.doesNotMatch(await (await page("/home", `${hr}; saqrih_update_seen=${seen}`)).text(), /What(&#x27;|')s new:/);
 });

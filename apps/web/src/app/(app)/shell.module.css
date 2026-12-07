@@ -22,3 +22,4 @@
 .nav a { min-height: var(--touch); display: inline-flex; align-items: center; padding: 0 var(--space); font-weight: 600; }
 .draft { margin: 0; padding: var(--space) calc(var(--space) * 3); background: #fff7e6; color: var(--due); }
 .main { flex: 1; padding: calc(var(--space) * 3); max-width: 1200px; width: 100%; margin-inline: auto; }
+.update { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space); margin-block-end: calc(var(--space) * 2); padding: var(--space) calc(var(--space) * 2); border: 1px solid var(--line, #d0d7de); border-radius: 6px; }
