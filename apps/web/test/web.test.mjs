@@ -458,3 +458,29 @@ test("M17.3: an agency sets its brand; its client sees the case as handled by it
   assert.match(view, /a technology provider\. Not a government service\./);
   assert.match(await (await page("/settings/brand", await cookieFor("A", "company_admin"))).text(), /not allowed|denied|permission/i);
 });
+
+test("M17.4: help on the website; staff write a guide, a second person publishes it, and it goes live", async () => {
+  const help = await (await page("/help")).text();
+  assert.match(help, /Getting started with a personal account/);
+  const article = await (await page("/help/getting-started-personal")).text();
+  assert.match(article, /<h2>Add your family<\/h2>/);
+  assert.equal((await page("/help/no-such-article")).status, 404);
+
+  const admin = await cookieFor("P", "platform_admin");
+  const support = await cookieFor("P", "platform_support");
+  const post = (path, cookie, body) =>
+    fetch(`${WEB}${path}`, { method: "POST", redirect: "manual", headers: { cookie, Origin: WEB, "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(body).toString() });
+  const slug = `annual-leave-${Date.now()}`;
+  const created = await post("/actions/content/create", admin, { back: "/platform/content", kind: "guide", lang: "en", slug, title: "Annual leave", summary: "Sample guide", body: "## Days\n- Sample point", sources: "Labour Law No. 14 of 2004, Art. 79" });
+  const to = created.headers.get("location") ?? "";
+  const id = /\/platform\/content\/([0-9a-f-]{36})/.exec(to)?.[1];
+  assert.ok(id, to);
+  assert.equal((await page(`/guides/${slug}`)).status, 404);
+  await post("/actions/content/move", admin, { back: `/platform/content/${id}`, id, action: "submit" });
+  assert.match((await post("/actions/content/move", admin, { back: `/platform/content/${id}`, id, action: "publish" })).headers.get("location") ?? "", /error=needs_other_reviewer/);
+  assert.match((await post("/actions/content/move", support, { back: `/platform/content/${id}`, id, action: "publish" })).headers.get("location") ?? "", /flash/);
+  const live = await (await page(`/guides/${slug}`)).text();
+  assert.match(live, /Annual leave/);
+  assert.match(live, /Art\. 79/);
+  assert.match(await (await page(`/platform/content/${id}`, admin)).text(), /Versions/);
+});

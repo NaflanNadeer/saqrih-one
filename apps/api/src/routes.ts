@@ -21,6 +21,7 @@ import { StaffRequestsController } from "./requests/requests.controller";
 import { PlatformController, SupportAccessController, SupportRequestsController } from "./platform/platform.controller";
 import { buildOpenApi } from "./openapi/generate";
 import { AgencyBrandController, AgencyBrandViewController } from "./agency/brand.controller";
+import { PlatformContentController, PublicContentController } from "./site/content.controller";
 import { PlatformLeadsController, PlatformReferralsController, ReferralsController, SiteController } from "./site/site.controller";
 import { EmployeeLinkCodeController, EmployerLinkController } from "./self/employer-link.controller";
 import { RenewalSubmissionsController, SelfController, SelfServiceAccessController } from "./self/self-service.controller";
@@ -61,6 +62,8 @@ export const FEATURE_CONTROLLERS: Type[] = [
   PlatformReferralsController,
   AgencyBrandController,
   AgencyBrandViewController,
+  PublicContentController,
+  PlatformContentController,
   PayrollController,
   LeaveController,
   StaffRequestsController,

@@ -2,7 +2,7 @@
 // long, change with marketing, and only the site uses them. Claims stay to what the product does today.
 
 const en = {
-  nav: { product: "Product", pricing: "Pricing", tools: "Free tools", security: "Security", contact: "Contact", signIn: "Sign in", start: "Start free" },
+  nav: { help: "Help", product: "Product", pricing: "Pricing", tools: "Free tools", security: "Security", contact: "Contact", signIn: "Sign in", start: "Start free" },
   home: {
     title: "Saqrih One: documents, renewals and staff records for Qatar",
     lead: "Know before anything expires. Saqrih One keeps Qatar ID, passport, visa and permit dates for you, your family, your staff or your clients, and reminds the right person in time.",
@@ -88,13 +88,14 @@ const en = {
       { h: "Your rights", p: "Under Qatar's personal data law (Law No. 13 of 2016) you can ask to see, correct or delete your data. Personal accounts can download and delete theirs directly; otherwise use the contact page." },
     ],
   },
-  footer: { terms: "Terms", privacy: "Privacy", security: "Security", contact: "Contact", rights: "Saqrih One. Estimates are not legal advice." },
+  content: { help: "Help centre", faq: "Frequently asked questions", guides: "Guides", updates: "Product updates", sources: "Sources", updated: "Last updated" },
+  footer: { guides: "Guides", updates: "Product updates", terms: "Terms", privacy: "Privacy", security: "Security", contact: "Contact", rights: "Saqrih One. Estimates are not legal advice." },
 };
 
 type Copy = typeof en;
 
 const ar: Copy = {
-  nav: { product: "المنتج", pricing: "الأسعار", tools: "أدوات مجانية", security: "الأمان", contact: "تواصل معنا", signIn: "تسجيل الدخول", start: "ابدأ مجانًا" },
+  nav: { help: "المساعدة", product: "المنتج", pricing: "الأسعار", tools: "أدوات مجانية", security: "الأمان", contact: "تواصل معنا", signIn: "تسجيل الدخول", start: "ابدأ مجانًا" },
   home: {
     title: "صقرة ون: الوثائق والتجديدات وسجلات الموظفين في قطر",
     lead: "اعرف قبل أن ينتهي أي شيء. يحفظ صقرة ون تواريخ البطاقة الشخصية وجواز السفر والتأشيرة والتصاريح لك ولعائلتك أو لموظفيك أو لعملائك، ويذكّر الشخص المناسب في الوقت المناسب.",
@@ -180,7 +181,8 @@ const ar: Copy = {
       { h: "حقوقك", p: "وفق قانون حماية البيانات الشخصية القطري (القانون رقم 13 لسنة 2016) يمكنك طلب الاطلاع على بياناتك أو تصحيحها أو حذفها. ينزّل أصحاب الحسابات الشخصية بياناتهم ويحذفونها مباشرة؛ وإلا فاستخدم صفحة التواصل." },
     ],
   },
-  footer: { terms: "الشروط", privacy: "الخصوصية", security: "الأمان", contact: "تواصل معنا", rights: "صقرة ون. التقديرات ليست استشارة قانونية." },
+  content: { help: "مركز المساعدة", faq: "الأسئلة الشائعة", guides: "الأدلة", updates: "تحديثات المنتج", sources: "المصادر", updated: "آخر تحديث" },
+  footer: { guides: "الأدلة", updates: "تحديثات المنتج", terms: "الشروط", privacy: "الخصوصية", security: "الأمان", contact: "تواصل معنا", rights: "صقرة ون. التقديرات ليست استشارة قانونية." },
 };
 
 export const siteCopy = (lang: string): Copy => (lang === "ar" ? ar : en);

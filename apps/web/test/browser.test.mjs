@@ -213,6 +213,8 @@ maybe("axe in a real browser, colour contrast included, finds no violations", as
     [null, null, "/pricing"],
     [null, null, "/contact"],
     [null, null, "/privacy"],
+    [null, null, "/help"],
+    [null, null, "/help/getting-started-personal"],
     [null, null, "/tools/wps-check"],
     [null, null, "/tools/renewal-planner?expiresOn=2026-12-01&today=2027-01-01"],
     [null, null, "/tools/wage-rates?monthly=abc"],

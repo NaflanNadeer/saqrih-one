@@ -22,6 +22,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
           ["/platform/orgs", "organisations", can(ws.role, "platform.org.verify")],
           ["/platform/leads", "leads", can(ws.role, "platform.org.verify")],
           ["/platform/referrals", "referrals", can(ws.role, "platform.billing")],
+          ["/platform/content", "content", can(ws.role, "content.manage")],
           ["/platform/support", "supportAccess", can(ws.role, "support.request")],
           ["/platform/billing", "billing", can(ws.role, "platform.billing")],
         ]

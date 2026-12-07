@@ -43,6 +43,12 @@ async function requestReply(f: FormData, path: string): Promise<void> {
 
 const leaveBody = (f: FormData) => ({ type: str(f, "type"), startsOn: str(f, "startsOn"), endsOn: str(f, "endsOn"), ...(str(f, "note") ? { note: str(f, "note") } : {}) });
 
+/** A content item's fields (M17.4). */
+const contentBody = (f: FormData, version: number) => ({
+  kind: str(f, "kind"), slug: str(f, "slug"), lang: str(f, "lang"), title: str(f, "title"),
+  summary: str(f, "summary"), body: String(f.get("body") ?? ""), sources: String(f.get("sources") ?? ""), version,
+});
+
 const ACTIONS: Record<string, Record<string, Handler>> = {
   self: {
     clockIn: async (_f, base) => void (await api(`${base}/self/attendance/clock-in`, { method: "POST" })),
@@ -271,6 +277,14 @@ const ACTIONS: Record<string, Record<string, Handler>> = {
     reopen: async (f, base) => void (await api(`${base}/payrolls/${uuidOr404(str(f, "id"))}/reopen`, { method: "POST" })),
   },
   // M16.1: the people of a personal space.
+  content: {
+    create: async (f, base) => {
+      const r = await api<{ id: string }>(`${base}/platform/content`, { method: "POST", body: contentBody(f, 0) });
+      return { to: `/platform/content/${r.id}` };
+    },
+    save: async (f, base) => void (await api(`${base}/platform/content/${uuidOr404(str(f, "id"))}`, { method: "PUT", body: contentBody(f, Number(str(f, "version"))) })),
+    move: async (f, base) => void (await api(`${base}/platform/content/${uuidOr404(str(f, "id"))}/move`, { method: "POST", body: { action: str(f, "action") } })),
+  },
   brand: {
     save: async (f, base) => void (await api(`${base}/brand`, { method: "PUT", body: { displayName: str(f, "displayName"), color: str(f, "color") } })),
     logo: async (f, base) => {

@@ -20,6 +20,7 @@ export default async function SiteLayout({ children }: { children: ReactNode }) 
           <a href="/pricing">{c.nav.pricing}</a>
           <a href="/tools">{c.nav.tools}</a>
           <a href="/security">{c.nav.security}</a>
+          <a href="/help">{c.nav.help}</a>
           <a href="/contact">{c.nav.contact}</a>
           <a href="/sign-in">{c.nav.signIn}</a>
         </nav>
@@ -32,6 +33,8 @@ export default async function SiteLayout({ children }: { children: ReactNode }) 
       <main id="main" className={s.main}>{children}</main>
       <footer className={s.footer}>
         <p>© {new Date().getFullYear()} {c.footer.rights}</p>
+        <a href="/guides">{c.footer.guides}</a>
+        <a href="/updates">{c.footer.updates}</a>
         <a href="/terms">{c.footer.terms}</a>
         <a href="/privacy">{c.footer.privacy}</a>
         <a href="/security">{c.footer.security}</a>

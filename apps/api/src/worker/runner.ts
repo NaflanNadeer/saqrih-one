@@ -231,6 +231,23 @@ const emailNotification: JobHandler = async (deps, job) => {
 };
 
 /** M9.3: an invitation → a sign-in account with an emailed set-up link, or a plain email if they already have one. */
+/** M17.4: tells Saqrih staff that a website message arrived. Who and which company only: the text stays in the app. */
+const notifyLead: JobHandler = async (deps, job) => {
+  const l = await deps.db.run({ ...SYSTEM, orgId: job.org_id }, async (c) =>
+    (await c.query<{ kind: string; name: string; company: string | null; employees: number | null; recipients: string[] }>(
+      "select * from app_worker_lead($1)", [String(job.payload.leadId ?? "")])).rows[0]);
+  if (!l) return; // already followed up
+  const what = l.kind === "demo" ? "demo request" : "question";
+  const from = l.company ? `${l.name}, ${l.company}${l.employees ? ` (${l.employees} employees)` : ""}` : l.name;
+  for (const [i, to] of l.recipients.entries()) {
+    await deps.email
+      .send({ id: `${job.id}-${i}`, to, subject: `New website ${what}: ${from}`, text: `A new ${what} came in from the website: ${from}.\n\nRead it and reply from Website messages in Saqrih One${deps.webUrl ? ` (${deps.webUrl}/platform/leads)` : ""}.` })
+      .catch((e: unknown) => {
+        throw emailError(e);
+      });
+  }
+};
+
 const inviteMember: JobHandler = async (deps, job) => {
   if (!deps.accounts && !deps.webUrl) return;
   const m = await deps.db.run({ ...SYSTEM, orgId: job.org_id }, async (c) =>
@@ -285,6 +302,7 @@ export const DEFAULT_HANDLERS: Record<string, JobHandler> = {
   "case.notify": notifyCase,
   "notification.email": emailNotification,
   "member.invite": inviteMember,
+  "lead.notify": notifyLead,
 };
 
 // ---------------------------------------------------------------------------

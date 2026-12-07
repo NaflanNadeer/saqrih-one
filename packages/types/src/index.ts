@@ -58,6 +58,8 @@ export const PERMISSIONS = [
   "referral.read",
   // M17.3: an agency's name, colour and logo for its clients (white-label).
   "brand.manage",
+  // M17.4: Saqrih staff write and publish help, guides and product updates.
+  "content.manage",
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -93,8 +95,8 @@ export const BUILT_IN_ROLES = {
   agency_owner: ["org.read", "member.read", "member.invite", "audit.read", "client.read", "case.read", "case.write", "billing.manage", "referral.read", "brand.manage"],
   agency_officer: ["org.read", "client.read", "case.read", "case.write"],
   // Saqrih platform staff. No customer data except through an approved, expiring, read-only break-glass grant.
-  platform_admin: ["org.read", "member.read", "member.invite", "audit.read", "platform.org.verify", "support.request", "platform.billing"],
-  platform_support: ["org.read", "support.request"],
+  platform_admin: ["org.read", "member.read", "member.invite", "audit.read", "platform.org.verify", "support.request", "platform.billing", "content.manage"],
+  platform_support: ["org.read", "support.request", "content.manage"],
   // A worker using self-service: their own employee record and documents, and reporting renewals. Granted by
   // HR per employee (POST /orgs/:orgId/employees/:id/self-service), never through the general member invite.
   // org.read: the organisation's name and their own notifications; no employee or document data.
