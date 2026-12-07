@@ -56,6 +56,8 @@ export const PERMISSIONS = [
   "personal.manage",
   // M17.2: the organisation's referral link and what it brought in.
   "referral.read",
+  // M17.3: an agency's name, colour and logo for its clients (white-label).
+  "brand.manage",
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -88,7 +90,7 @@ export const BUILT_IN_ROLES = {
   finance: ["org.read", "employee.read", "employee.export", "document.read", "case.read", "case.approve", "report.read", "payroll.read", "payroll.approve"],
   auditor: ["org.read", "member.read", "audit.read", "employee.read", "employee.export", "document.read", "case.read", "report.read"],
   // Agency roles reach client data only through an active delegation, and only within its scopes.
-  agency_owner: ["org.read", "member.read", "member.invite", "audit.read", "client.read", "case.read", "case.write", "billing.manage", "referral.read"],
+  agency_owner: ["org.read", "member.read", "member.invite", "audit.read", "client.read", "case.read", "case.write", "billing.manage", "referral.read", "brand.manage"],
   agency_officer: ["org.read", "client.read", "case.read", "case.write"],
   // Saqrih platform staff. No customer data except through an approved, expiring, read-only break-glass grant.
   platform_admin: ["org.read", "member.read", "member.invite", "audit.read", "platform.org.verify", "support.request", "platform.billing"],

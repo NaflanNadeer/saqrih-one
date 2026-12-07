@@ -1,0 +1,3 @@
+.banner { display: flex; align-items: center; gap: calc(var(--space) * 2); padding: var(--space) calc(var(--space) * 2); border: 1px solid var(--border); border-inline-start: 6px solid var(--agency, var(--forest)); border-radius: var(--radius); background: var(--surface); }
+.logo { width: 48px; height: 48px; object-fit: contain; }
+.note { margin: 0; font-size: 14px; color: var(--sage-strong); }

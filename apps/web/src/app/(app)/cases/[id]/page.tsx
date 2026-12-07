@@ -1,3 +1,4 @@
+import { AgencyBrandBanner, agencyBrand } from "@/components/agency-brand";
 import { CASE_TRANSITIONS, type CaseStatus } from "@saqrih/types";
 import { notFound } from "next/navigation";
 import { Flash, Muted, PostForm, Row, Stack, ui } from "@/components/ui";
@@ -43,6 +44,8 @@ export default async function CasePage({ params, searchParams }: { params: Promi
   const r = await load(() => api<CaseDetail>(`${base}/cases/${id}`));
   if (r.denied) return <p>{t("denied")}</p>;
   const c = r.data;
+  // M17.3: the client portal: an agency case shows who handles it, under the agency's brand.
+  const brand = c.agencyOrgId && c.clientOrgId === ws.orgId ? await agencyBrand(base, c.agencyOrgId) : null;
   const back = `/cases/${c.id}`;
   // Forms are offered only when the role can use them; the API enforces this regardless.
   const write = can(ws.role, "case.write");
@@ -60,6 +63,7 @@ export default async function CasePage({ params, searchParams }: { params: Promi
       <h1>
         {c.refNo} · {c.title}
       </h1>
+      {brand && c.agencyOrgId ? <AgencyBrandBanner brand={brand} agencyId={c.agencyOrgId} t={t} heading="handledBy" /> : null}
       <Flash t={t} flash={q.flash} error={q.error} />
       <p>
         <strong>{label("caseStatus", c.status)}</strong> · {label("serviceType", c.serviceType)}

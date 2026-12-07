@@ -271,6 +271,16 @@ const ACTIONS: Record<string, Record<string, Handler>> = {
     reopen: async (f, base) => void (await api(`${base}/payrolls/${uuidOr404(str(f, "id"))}/reopen`, { method: "POST" })),
   },
   // M16.1: the people of a personal space.
+  brand: {
+    save: async (f, base) => void (await api(`${base}/brand`, { method: "PUT", body: { displayName: str(f, "displayName"), color: str(f, "color") } })),
+    logo: async (f, base) => {
+      const file = f.get("file");
+      if (!(file instanceof File) || file.size === 0) throw new ApiError(400, "no_file");
+      if (file.size > 100 * 1024) throw new ApiError(413, "payload_too_large");
+      await apiUpload(`${base}/brand/logo`, file, file.type === "image/jpeg" ? "image/jpeg" : "image/png");
+    },
+    removeLogo: async (_f, base) => void (await api(`${base}/brand/logo`, { method: "DELETE" })),
+  },
   link: {
     end: async (f) => void (await api(`/me/employer-links/${uuidOr404(str(f, "orgId"))}`, { method: "DELETE" })),
   },

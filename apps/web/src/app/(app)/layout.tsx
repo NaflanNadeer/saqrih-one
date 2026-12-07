@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
+import { AgencyBrandBanner, agencyBrand } from "@/components/agency-brand";
 import { DemoBanner, PostForm } from "@/components/ui";
 import type { MessageKey } from "@/i18n/messages";
 import { getT } from "@/i18n/server";
@@ -55,6 +56,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
             ["/cases", "cases", can(ws.role, "case.read")],
             ["/notifications", "notifications", true],
             ["/referrals", "referrals", can(ws.role, "referral.read")],
+            ["/settings/brand", "brandSettings", can(ws.role, "brand.manage")],
           ]
         : [
             ["/home", "home", true],
@@ -84,6 +86,8 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
     "/my": "self_service", "/my/requests": "requests", "/my/leave": "leave", "/my/attendance": "attendance", "/my/payslips": "payroll", "/announcements": "announcements",
     "/cases": "cases", "/requests": "requests", "/leave": "leave", "/attendance": "attendance", "/payroll": "payroll",
   };
+  // M17.3: an agency works under its own brand.
+  const brand = ws.kind === "agency" ? await agencyBrand(`/orgs/${ws.orgId}`, ws.orgId) : null;
   const included = (href: string) => !ws.features || !FEATURE[href] || ws.features.includes(FEATURE[href]);
   if (ws.kind === "platform") links.push(["/platform/features", "features", can(ws.role, "platform.billing")]);
 
@@ -127,6 +131,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
       </nav>
       {lang === "ar" ? <p className={s.draft} role="note">{t("draftArabic")}</p> : null}
       <main id="main" className={s.main}>
+        {brand ? <AgencyBrandBanner brand={brand} agencyId={ws.orgId} t={t} heading="agencyWorkspace" /> : null}
         {children}
       </main>
     </div>

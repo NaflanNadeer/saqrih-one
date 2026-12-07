@@ -89,8 +89,11 @@ function emailContent(template: string, d: Record<string, string | number | null
   let text: string;
   if (template === "case_update") {
     // No comment text or amounts in email: the reader opens the case in the app.
-    subject = `Update on ${d.refNo}`;
+    // M17.3: to an agency's client, in the agency's name, with Saqrih One named as the technology provider.
+    const agency = d.agencyName ? String(d.agencyName) : null;
+    subject = agency ? `Update on ${d.refNo} from ${agency}` : `Update on ${d.refNo}`;
     text = `There is an update (${String(d.event).replace(/_/g, " ")}) on case ${d.refNo}: ${d.title}.\n\nOpen Saqrih One to see the case.`;
+    if (agency) text += `\n\n${agency} manages this case using Saqrih One, a technology provider. Neither is a government service.`;
   } else if (template === "renewal_update") {
     // No free text (note, rejection reason) in email: the reader opens the app.
     const doc = String(d.documentType ?? "document");
@@ -173,7 +176,11 @@ const notifyCase: JobHandler = async (deps, job) => {
         [target, permission],
       )
     ).rows;
-    const data = { caseId, refNo: cs.ref_no, title: cs.title, status: cs.status, event: ev.kind };
+    // M17.3: the client hears from its agency, under the agency's own name when it has set one.
+    const agencyName = cs.agency_org_id && target === cs.org_id
+      ? ((await c.query<{ display_name: string }>("select display_name from app_agency_brand($1)", [cs.agency_org_id])).rows[0]?.display_name ?? null)
+      : null;
+    const data = { caseId, refNo: cs.ref_no, title: cs.title, status: cs.status, event: ev.kind, ...(agencyName ? { agencyName } : {}) };
     for (const u of recipients) {
       await c.query("select set_config('app.user_id', $1, true)", [u.id]);
       await c.query(

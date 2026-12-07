@@ -438,3 +438,23 @@ test("M17.2: a referral link is remembered for the sign-up; the referrer sees it
   assert.match(await (await page("/platform/orgs", staff)).text(), /name="refCode"/);
   assert.equal((await page("/platform/referrals", staff)).status, 200);
 });
+
+test("M17.3: an agency sets its brand; its client sees the case as handled by it, with Saqrih One named as provider", async () => {
+  const agency = await cookieFor("D", "agency_owner");
+  const post = (path, cookie, body) =>
+    fetch(`${WEB}${path}`, { method: "POST", redirect: "manual", headers: { cookie, Origin: WEB, "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(body).toString() });
+  assert.match((await post("/actions/brand/save", agency, { back: "/settings/brand", displayName: "Sidra Partners", color: "#ffff66" })).headers.get("location") ?? "", /error=low_contrast/);
+  assert.match((await post("/actions/brand/save", agency, { back: "/settings/brand", displayName: "Sidra Partners", color: "#0b5d3b" })).headers.get("location") ?? "", /flash/);
+  const own = await (await page("/home", agency)).text();
+  assert.match(own, /Sidra Partners/);
+  assert.match(own, /<style nonce="[^"]+">\.agency-brand\{--agency:#0b5d3b\}<\/style>/);
+
+  const hrAuth = { Authorization: `Bearer ${await tokenFor(userOf("A", "hr_manager").id, org("A"))}` };
+  const cases = (await (await fetch(`${API}/orgs/${org("A")}/cases?limit=100`, { headers: hrAuth })).json()).items;
+  const agencyCase = cases.find((c) => c.agencyOrgId === org("D"));
+  assert.ok(agencyCase, "a case handled by the agency");
+  const view = await (await page(`/cases/${agencyCase.id}`, await cookieFor("A", "hr_manager"))).text();
+  assert.match(view, /Handled by Sidra Partners/);
+  assert.match(view, /a technology provider\. Not a government service\./);
+  assert.match(await (await page("/settings/brand", await cookieFor("A", "company_admin"))).text(), /not allowed|denied|permission/i);
+});
