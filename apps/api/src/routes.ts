@@ -23,7 +23,7 @@ import { buildOpenApi } from "./openapi/generate";
 import { AgencyBrandController, AgencyBrandViewController } from "./agency/brand.controller";
 import { PlatformContentController, PublicContentController } from "./site/content.controller";
 import { PlatformLeadsController, PlatformReferralsController, ReferralsController, SiteController } from "./site/site.controller";
-import { EmployeeLinkCodeController, EmployerLinkController } from "./self/employer-link.controller";
+import { EmployeeLinkCodeController, EmployerLinkController, EmploymentRecordsController } from "./self/employer-link.controller";
 import { RenewalSubmissionsController, SelfController, SelfServiceAccessController } from "./self/self-service.controller";
 import { WorkerRunController } from "./worker/run.controller";
 import { FamilyController, PersonalDataController, PersonalSignupController } from "./personal/personal.controller";
@@ -56,6 +56,7 @@ export const FEATURE_CONTROLLERS: Type[] = [
   SelfServiceAccessController,
   EmployeeLinkCodeController,
   EmployerLinkController,
+  EmploymentRecordsController,
   SiteController,
   PlatformLeadsController,
   ReferralsController,

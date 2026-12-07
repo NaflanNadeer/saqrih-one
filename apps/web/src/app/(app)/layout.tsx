@@ -35,6 +35,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
             ["/notifications", "notifications", true],
             ["/tools", "freeTools", true],
             ["/link", "linkEmployer", true],
+            ["/history", "pastEmployers", true],
             ["/referrals", "referrals", can(ws.role, "referral.read")],
           ]
       : ws.role === "employee_self"
@@ -49,6 +50,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
             ["/notifications", "notifications", true],
             ["/tools", "freeTools", true],
             ["/link", "linkEmployer", true],
+            ["/history", "pastEmployers", true],
           ]
         : ws.kind === "agency"
         ? [

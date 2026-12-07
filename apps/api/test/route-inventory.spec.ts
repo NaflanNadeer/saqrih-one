@@ -16,7 +16,7 @@ import { startApp } from "./helpers";
 // The scheduled worker run has no user either: it needs CRON_SECRET and the worker role, and is off without them.
 const PUBLIC_ALLOWLIST = ["GET /health", "GET /openapi.json", "POST /dev/token", "POST /auth/session", "POST /billing/webhook", "POST /internal/worker/run", "POST /signup/personal", "GET /public/plans", "POST /public/contact", "GET /public/content", "GET /public/content/:kind/:slug"];
 // /files/:token: the signed link is checked against the caller, then membership and permission live.
-const AUTH_ONLY_ALLOWLIST = ["GET /me", "POST /me/personal", "POST /me/employer-links/preview", "POST /me/employer-links", "DELETE /me/employer-links/:orgId", "GET /files/:token", "PUT /auth/session", "DELETE /auth/session"];
+const AUTH_ONLY_ALLOWLIST = ["GET /me", "POST /me/personal", "POST /me/employer-links/preview", "POST /me/employer-links", "DELETE /me/employer-links/:orgId", "GET /me/employment-records", "DELETE /me/employment-records/:id", "GET /files/:token", "PUT /auth/session", "DELETE /auth/session"];
 
 let app: INestApplication;
 let http: Awaited<ReturnType<typeof startApp>>["http"];

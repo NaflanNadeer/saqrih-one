@@ -1245,6 +1245,252 @@
         }
       }
     },
+    "/me/employment-records": {
+      "get": {
+        "operationId": "EmploymentRecords_list",
+        "tags": [
+          "self-service"
+        ],
+        "summary": "Your copies of past employment: role, dates, documents (last 4 only) and published payslips. Kept when you leave or unlink",
+        "description": "What the employer recorded. Not confirmed by any bank or ministry.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "employer": {
+                            "type": "string"
+                          },
+                          "employeeName": {
+                            "type": "string"
+                          },
+                          "jobTitle": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "joinedOn": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "leftOn": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "endedHow": {
+                            "type": "string",
+                            "enum": [
+                              "left",
+                              "unlinked"
+                            ]
+                          },
+                          "documents": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "type": {
+                                  "type": "string"
+                                },
+                                "last4": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "issuedOn": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "expiresOn": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "type",
+                                "last4",
+                                "issuedOn",
+                                "expiresOn"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "payslips": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "month": {
+                                  "type": "string"
+                                },
+                                "days": {
+                                  "type": "number"
+                                },
+                                "basic": {
+                                  "type": "number"
+                                },
+                                "allowances": {
+                                  "type": "number"
+                                },
+                                "overtime": {
+                                  "type": "number"
+                                },
+                                "otherIncome": {
+                                  "type": "number"
+                                },
+                                "deductions": {
+                                  "type": "number"
+                                },
+                                "net": {
+                                  "type": "number"
+                                }
+                              },
+                              "required": [
+                                "month",
+                                "days",
+                                "basic",
+                                "allowances",
+                                "overtime",
+                                "otherIncome",
+                                "deductions",
+                                "net"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "keptAt": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "employer",
+                          "employeeName",
+                          "jobTitle",
+                          "joinedOn",
+                          "leftOn",
+                          "endedHow",
+                          "documents",
+                          "payslips",
+                          "keptAt"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid token, or MFA required for this role (error: mfa_required)"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/me/employment-records/{id}": {
+      "delete": {
+        "operationId": "EmploymentRecords_remove",
+        "tags": [
+          "self-service"
+        ],
+        "summary": "Delete your copy of a past employment. The employer's own records are not affected",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid token, or MFA required for this role (error: mfa_required)"
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "requestId"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/me/personal": {
       "post": {
         "operationId": "PersonalSignup_open",
@@ -18289,6 +18535,16 @@
                         ],
                         "additionalProperties": false
                       }
+                    },
+                    "employmentRecords": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string"
+                        },
+                        "additionalProperties": {}
+                      }
                     }
                   },
                   "required": [
@@ -18296,7 +18552,8 @@
                     "exportedAt",
                     "space",
                     "people",
-                    "otherDocuments"
+                    "otherDocuments",
+                    "employmentRecords"
                   ],
                   "additionalProperties": false
                 }

@@ -39,6 +39,7 @@ export default async function LinkEmployer({ searchParams }: { searchParams: Pro
             <li>{t("linkPrivate")}</li>
             <li>{t("linkControls", { company: preview.company })}</li>
             <li>{t("linkEnding")}</li>
+            <li>{t("linkKeepCopy")}</li>
           </ul>
           <form method="post" action="/auth/link">
             <input type="hidden" name="code" value={code} />

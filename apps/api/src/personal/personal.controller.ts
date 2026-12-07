@@ -35,6 +35,7 @@ const exportSchema = z.object({
   format: z.literal("saqrih-one-personal-export/1"), exportedAt: z.string(), space: z.object({ name: z.string(), createdAt: z.string() }),
   people: z.array(z.object({ fullName: z.string(), relationship: z.enum(RELATIONSHIPS), nationality: z.string().nullable(), documents: z.array(exportDocSchema) })),
   otherDocuments: z.array(exportDocSchema),
+  employmentRecords: z.array(z.record(z.string(), z.unknown())),
 });
 
 /** M16.1: anyone can open a free personal space; inside it, the people of one family and their documents. */
@@ -180,7 +181,10 @@ export class PersonalDataController {
            from document d join document_type dt on dt.id = d.type_id where d.org_id = $1 order by d.expires_on nulls last, d.id`, [t.orgId])).rows;
       const files = (await c.query<{ document_id: string; file_name: string | null; content_type: string; size_bytes: number; created_at: Date }>(
         "select document_id, file_name, content_type, size_bytes, created_at from attachment where org_id = $1 and document_id is not null order by created_at", [t.orgId])).rows;
-      return { space, people, docs, files };
+      const employment = (await c.query<Record<string, unknown>>(
+        `select employer_name as employer, employee_name as "employeeName", job_title as "jobTitle", joined_on::text as "joinedOn", left_on::text as "leftOn",
+                ended_how as "endedHow", documents, payslips from employment_record where user_id = app_current_user() order by left_on desc nulls last`)).rows;
+      return { space, people, docs, files, employment };
     });
     const doc = (d: (typeof data.docs)[number]) => ({
       type: d.code, typeName: d.name,
@@ -198,6 +202,7 @@ export class PersonalDataController {
         documents: data.docs.filter((d) => d.employee_id === p.id).map(doc),
       })),
       otherDocuments: data.docs.filter((d) => !d.employee_id).map(doc),
+      employmentRecords: data.employment, // payslip amounts in dirhams (1/100 QAR), as kept
     };
   }
 

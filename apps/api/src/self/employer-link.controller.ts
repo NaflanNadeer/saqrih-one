@@ -141,3 +141,48 @@ export class EmployerLinkController {
     return { ok: true };
   }
 }
+
+// M17.5: the person's own copies of past employment (taken when they leave or unlink). Only they see them.
+const docSchema = z.object({ type: z.string(), last4: z.string().nullable(), issuedOn: z.string().nullable(), expiresOn: z.string().nullable() });
+const slipSchema = z.object({ month: z.string(), days: z.number(), basic: z.number(), allowances: z.number(), overtime: z.number(), otherIncome: z.number(), deductions: z.number(), net: z.number() });
+const recordSchema = z.object({
+  id: z.string().uuid(), employer: z.string(), employeeName: z.string(), jobTitle: z.string().nullable(), joinedOn: z.string().nullable(), leftOn: z.string().nullable(),
+  endedHow: z.enum(["left", "unlinked"]), documents: z.array(docSchema), payslips: z.array(slipSchema), keptAt: z.string(),
+});
+type RecordRow = { id: string; employer_name: string; employee_name: string; job_title: string | null; joined_on: string | null; left_on: string | null; ended_how: "left" | "unlinked"; documents: z.infer<typeof docSchema>[]; payslips: (z.infer<typeof slipSchema>)[]; created_at: Date };
+const money = (n: number) => n / 100;
+
+@Controller("me/employment-records")
+export class EmploymentRecordsController {
+  constructor(private readonly db: DbService, private readonly audit: AuditService) {}
+
+  @Get()
+  @AuthOnly()
+  @ApiDoc({ tag: "self-service", summary: "Your copies of past employment: role, dates, documents (last 4 only) and published payslips. Kept when you leave or unlink", description: "What the employer recorded. Not confirmed by any bank or ministry.", responses: { 200: { description: "OK", schema: z.object({ items: z.array(recordSchema) }) } } })
+  async list(@Req() req: AppRequest) {
+    const auth = requireAuth(req);
+    const rows = await this.db.run({ userId: auth.userId, orgId: null }, async (c) =>
+      (await c.query<RecordRow>("select id, employer_name, employee_name, job_title, joined_on::text, left_on::text, ended_how, documents, payslips, created_at from employment_record order by left_on desc nulls last, created_at desc")).rows);
+    return {
+      items: rows.map((r) => ({
+        id: r.id, employer: r.employer_name, employeeName: r.employee_name, jobTitle: r.job_title, joinedOn: r.joined_on, leftOn: r.left_on, endedHow: r.ended_how,
+        documents: r.documents,
+        payslips: r.payslips.map((s) => ({ ...s, basic: money(s.basic), allowances: money(s.allowances), overtime: money(s.overtime), otherIncome: money(s.otherIncome), deductions: money(s.deductions), net: money(s.net) })),
+        keptAt: r.created_at.toISOString(),
+      })),
+    };
+  }
+
+  @Delete(":id")
+  @AuthOnly()
+  @HttpCode(200)
+  @ApiDoc({ tag: "self-service", summary: "Delete your copy of a past employment. The employer's own records are not affected", responses: { 200: { description: "OK", schema: z.object({ ok: z.boolean() }) }, 404: err("not_found") } })
+  async remove(@Req() req: AppRequest, @Param("id") raw: string) {
+    const auth = requireAuth(req);
+    const id = pathId(raw);
+    const r = await this.db.run({ userId: auth.userId, orgId: null }, (c) => c.query("delete from employment_record where id = $1", [id]));
+    if (!r.rowCount) throw new NotFoundException({ error: "not_found" });
+    await this.audit.record({ actorUserId: auth.userId, orgId: null, action: "employment.record_delete", resourceType: "employment_record", resourceId: id, outcome: "allowed", requestId: req.requestId });
+    return { ok: true };
+  }
+}

@@ -380,6 +380,15 @@ test("M16.3: HR gives a link code; the person sees who is asking and what is sha
   const orgA = org("A");
   assert.match((await post("/actions/link/end", cookie, `back=%2Flink&orgId=${orgA}`)).headers.get("location") ?? "", /\/link\?flash/);
   assert.match(await (await page("/link", cookie)).text(), /No employer is linked/);
+
+  // M17.5: the person keeps a copy of the record under Past employers, and can delete it.
+  const history = await (await page("/history", cookie)).text();
+  assert.match(history, /Past employers/);
+  assert.match(history, /Link ended/);
+  const id = /name="id" value="([0-9a-f-]{36})"/.exec(history)?.[1];
+  assert.ok(id, "a kept record");
+  assert.match((await post("/actions/history/remove", cookie, `back=%2Fhistory&id=${id}`)).headers.get("location") ?? "", /\/history\?flash/);
+  assert.doesNotMatch(await (await page("/history", cookie)).text(), new RegExp(id));
 });
 
 test("M17.1: the public website: pages, live prices, sitemap, and a demo request that reaches Saqrih staff", async () => {

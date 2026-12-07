@@ -298,6 +298,9 @@ const ACTIONS: Record<string, Record<string, Handler>> = {
   link: {
     end: async (f) => void (await api(`/me/employer-links/${uuidOr404(str(f, "orgId"))}`, { method: "DELETE" })),
   },
+  history: {
+    remove: async (f) => void (await api(`/me/employment-records/${uuidOr404(str(f, "id"))}`, { method: "DELETE" })),
+  },
   family: {
     add: async (f, base) =>
       void (await api(`${base}/family`, {
